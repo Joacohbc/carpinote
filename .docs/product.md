@@ -1,6 +1,6 @@
 # Producto
 
-> **Estado:** el workspace está armado (S0), con el núcleo del formato (S1), el historial nativo (S2), las bindings WASM (S3), el editor reutilizable en `packages/editor` (S4) y la app web con `carpinote.html` en `apps/web` (S5). Este documento describe el producto acordado; lo que falta construir está en [roadmap.md](roadmap.md).
+Qué es carpinote, quién lo usa y qué flujos cubre. Lo que falta construir está en [roadmap.md](roadmap.md).
 
 ## 1. Propósito
 
@@ -23,7 +23,7 @@ carpinote es un editor de notas `.carpi`: texto con formato, tablas, imágenes, 
 1. **Abrir:** el autor elige un `.carpi`; el core lo valida y el editor muestra el documento. Si la versión del archivo es mayor que la soportada, se abre en solo lectura ([format.md §4](format.md#4-reglas-de-compatibilidad)).
 2. **Editar:** escribir, pegar, insertar adjuntos. En los hosts nativos, cada pausa o acción estructural genera un checkpoint en el historial; el build web es solo vista y edición.
 3. **Guardar:** el core empaqueta el zip y el host lo escribe de forma atómica (escritorio) o con File System Access / descarga (web). El build web conserva `history.bundle` byte a byte como bytes opacos.
-4. **Historial (solo hosts nativos):** ir a un checkpoint, rehacer, y (más adelante) restaurar solo un adjunto.
+4. **Historial (solo hosts nativos):** ir a un checkpoint, rehacer y restaurar una sola imagen sin cambiar el texto.
 
 ## 4. Principios
 

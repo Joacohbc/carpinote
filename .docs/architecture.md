@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** diseño acordado, workspace armado (S0), núcleo del formato en memoria (S1), historial nativo en `crates/carpinote-history` (S2), bindings WASM (S3), editor reutilizable en `packages/editor` (S4), WebHost con la app estática y `carpinote.html` en `apps/web` (S5), app de escritorio Tauri v2 en `apps/desktop` (S6) y workflows de CI, releases, Pages y bench en `.github/workflows/` y `bench/` (S7). Cada punto del [roadmap](roadmap.md) que se termina vuelve verdad una parte de este documento y la actualiza contra el código.
+Describe lo que está implementado; lo pendiente está en [roadmap.md](roadmap.md). El detalle de quién decidió cada cosa y qué opciones había está en [decisiones.md](decisiones.md).
 
 ## 1. Vista general
 

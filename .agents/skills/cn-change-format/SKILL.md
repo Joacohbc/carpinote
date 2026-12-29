@@ -8,12 +8,12 @@ description: Change the .carpi format - zip entries, doc.json blocks/runs/chips,
 **Entry rule:** the format is a contract between capy and carpinote. A note written by one must open in the other, and no reader may drop what it does not understand (`.docs/format.md` §4).
 
 ## Rules
-- **Five compatibility rules** (`.docs/format.md` §4): future version → read-only; unknown block/chip/meta fields preserved; associated `files` preserved; new content as image chips; limits per chip.
+- **Five compatibility rules** (`.docs/format.md` §4): future version → read-only; unknown block/chip/meta fields preserved; associated `files` preserved; new content as image chips; thresholds warn and only device-safety checks block.
 - **Versions:** v3 text+images, v4 video/audio, v5 reserved. Bump only when a reader that ignores the new data would show something wrong; document the trigger in §2.
 - **Limits:** change them only in the core; JS reads `limits()`. capy consumes this repo's core and editor at the SHA in its `.capynote-rev`, so there is no second copy to keep in sync.
 - **Stable output:** golden tests with a fixed clock for `note.md`, `doc.json` and the zip; capy's fixtures must stay byte-identical.
-- **Zip:** reject absolute paths and `..`; plain asset names; check limits before decompressing; already-compressed extensions go `stored`.
-- **History:** `main` + `refs/capy/tip`, ≤ 80 commits, trailers preserved when squashing, bundle size cap; a broken bundle is kept intact.
+- **Zip:** reject absolute paths and `..`; plain names when writing to disk; thresholds warn before decompressing; cut an entry that inflates past its declared size; already-compressed extensions go `stored`.
+- **History:** `main` + `refs/capy/tip`, ≤ 80 commits, trailers preserved when squashing; a large bundle only warns; a broken bundle is kept intact.
 
 ## Steps
 1. `cn-load-context` (format and history rows).
@@ -23,5 +23,5 @@ description: Change the .carpi format - zip entries, doc.json blocks/runs/chips,
 
 ## Verification
 - `format-auditor` on the diff.
-- Core tests native and `wasm-pack test --headless`; editor golden tests.
+- `cargo test -p carpinote-core -p carpinote-history -p carpinote-wasm`, then the WASM build and `pnpm --filter carpinote-core-wasm test`; editor golden tests.
 - `security-auditor` if parsing changed.

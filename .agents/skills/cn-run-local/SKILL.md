@@ -24,9 +24,11 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Frontend tests | `pnpm test` (one test: `pnpm --filter carpinote-editor exec vitest run src/imports.test.js`) |
 | Frontend lint | `pnpm lint` |
 | Frontend types | `pnpm typecheck` |
-| Frontend build | `pnpm build` |
+| Frontend build | `pnpm build` (`pnpm -r build` before `pnpm test`, `pnpm typecheck` or `pnpm bench`: they read the WASM and `dist/`) |
+| Offline browser test | `pnpm --filter carpinote-web test:offline` (skips without Chrome; say so if it does) |
+| Bench | `pnpm bench`, with nothing else running |
 | Rust tests | `cargo test --workspace` (one crate: `cargo test -p carpinote-core`) |
-| Rust clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
+| Rust lint | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` |
 | Core WASM check | `cargo check -p carpinote-core --target wasm32-unknown-unknown` |
 | Full build | `pnpm build && cargo build --workspace` |
 
