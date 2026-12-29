@@ -14,6 +14,7 @@
   import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.ts";
   import { importScene } from "@/excalidraw/importScene.ts";
   import { mermaidCode } from "@/mermaid/source.ts";
+  import { isEditableVideo } from "@/video/source.ts";
   import { createEditorToken } from "@/editor/dom.ts";
   import { defaultCore, initCore } from "@/core.ts";
   import { makeBlockId } from "@/document/blocks.ts";
@@ -79,6 +80,7 @@
   type AnnotateModule = typeof import("@/annotate/index.ts");
   type MermaidModule = typeof import("@/mermaid/index.ts");
   type ExcalidrawModule = typeof import("@/excalidraw/index.ts");
+  type VideoModule = typeof import("@/video/index.ts");
   type EditorInstance = ReturnType<typeof Editor>;
 
   interface AnnotationState {
@@ -89,6 +91,12 @@
   interface DiagramState {
     item: ChipInfo;
     code: string;
+  }
+
+  interface VideoState {
+    item: ChipInfo;
+    source: Blob;
+    duration: number;
   }
 
   interface EditingSceneSession {
@@ -158,7 +166,7 @@
   let attachmentUrls = $state<Record<string, string>>({});
   let codecNotices = $state<Record<string, string>>({});
   let bigImages = $state(false);
-  // Typed as loaded: the markup uses the three modules as component names, where a cast is not possible.
+  // Typed as loaded: the markup uses these modules as component names, where a cast is not possible.
   let annotateTools = $state.raw<AnnotateModule | null>(null) as AnnotateModule;
   let annotating = $state.raw<AnnotationSession | null>(null);
   let annotationBusy = $state(false);
@@ -168,6 +176,9 @@
   let excalidrawTools = $state.raw<ExcalidrawModule | null>(null) as ExcalidrawModule;
   let sceneSession = $state.raw<SceneSession | null>(null);
   let sceneBusy = $state(false);
+  let videoTools = $state.raw<VideoModule | null>(null) as VideoModule;
+  let videoSession = $state.raw<VideoState | null>(null);
+  let videoBusy = $state(false);
   let noteRoot = $state<HTMLElement>();
 
   let editorRef = $state<EditorInstance | null>(null);
@@ -810,6 +821,61 @@
     }
   }
 
+  async function editVideo(item: ChipInfo | null | undefined): Promise<void> {
+    if (!item || readOnly || videoSession || videoBusy) return;
+    videoBusy = true;
+    try {
+      const [bytes, tools] = await Promise.all([(assetStore as AssetStore).bytesOf(item.staged), import("@/video/index.ts")]);
+      const source = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeFor(item.name) });
+      const duration = await tools.videoDuration(source);
+      if (disposed) return;
+      videoTools = tools;
+      preview = null;
+      player = null;
+      videoSession = { item, source, duration };
+    } catch {
+      if (!disposed) notice(tr("No se pudo abrir el video"));
+    } finally {
+      videoBusy = false;
+    }
+  }
+
+  function closeVideo(): void {
+    videoSession = null;
+    setAnnotationDirty(false);
+    editorRef?.focusRoot();
+  }
+
+  async function cancelVideo(): Promise<void> {
+    const discard = !annotationDirty || (await askConfirm({
+      kind: "discardVideo",
+      message: tr("¿Descartar los cambios del video?"),
+      action: tr("Descartar"),
+      cancel: tr("Seguir editando"),
+      danger: true,
+    }));
+    if (discard) closeVideo();
+  }
+
+  /** The new video takes the place of the old one, which only undo and the history can bring back. */
+  async function applyVideo(blob: Blob): Promise<void> {
+    if (videoBusy || !videoSession) return;
+    const { item } = videoSession;
+    videoBusy = true;
+    try {
+      if (!(await (editorRef as EditorInstance).confirmFiles([{ name: item.name, bytes: blob.size }]))) return;
+      const { stagedName, sizeBytes } = await stageFile({ name: item.name, blob, sizeBytes: blob.size });
+      if (disposed) return;
+      const image = { stagedName, assetName: item.name, sizeBytes, media: "video", width: 0, height: 0, files: item.files, extra: item.extra };
+      await editAsset(item, image, tr("Editar video #{n}", { n: item.n }));
+      if (!disposed) closeVideo();
+    } catch {
+      if (!disposed) notice(tr("No se pudo guardar el video"));
+    } finally {
+      videoBusy = false;
+    }
+  }
+
   function onChipActivate(info: EditorChipActivation): void {
     preview = null;
     player = info;
@@ -1280,6 +1346,7 @@
     onAnnotate={() => annotate(editorRef?.selectedChip())}
     onEditDiagram={editorState.chipBar?.isDiagram ? () => editDiagram(editorRef?.selectedChip()) : null}
     onConvertDiagram={editorState.chipBar?.isMermaid ? () => convertDiagram(editorRef?.selectedChip()) : null}
+    onEditVideo={isEditableVideo(editorState.chipBar) ? () => editVideo(editorRef?.selectedChip()) : null}
     onChipHistory={assetHistoryAvailable ? () => showAssetHistory(editorRef?.selectedChip()) : null}
     onRemoveChip={() => editorRef?.removeChip()}
     onTableOp={(op) => editorRef?.tableOp(op)}
@@ -1375,7 +1442,7 @@
   {/if}
 
   {#if player}
-    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} onAnnotate={player.extra?.diagram ? null : () => annotate(player)} />
+    <ChipView mode="player" item={player} url={player.url} {readOnly} t={tr} notice={playerNotice} onClose={closePlayer} onCopyImage={canCopyImage() ? () => copyImage(player) : null} onAnnotate={player.extra?.diagram ? null : () => annotate(player)} onEditVideo={isEditableVideo(player) ? () => editVideo(player) : null} />
   {/if}
   {#if preview}
     <ChipView
@@ -1416,6 +1483,10 @@
 
   {#if sceneSession}
     <excalidrawTools.SceneEditor t={tr} lang={hostLang} scene={sceneSession.scene ?? null} isApplied={sceneSession.isApplied ?? true} {shortcuts} preferences={host?.preferences} {loadMermaid} confirmDiscard={confirmDiscardDiagram} busy={sceneBusy} onDirty={setAnnotationDirty} onApply={applyScene} onCancel={cancelScene} onOpenLink={openSceneLink} />
+  {/if}
+
+  {#if videoSession}
+    <videoTools.VideoEditor source={videoSession.source} name={videoSession.item.name} duration={videoSession.duration} t={tr} {shortcuts} busy={videoBusy} onDirty={setAnnotationDirty} onApply={applyVideo} onCancel={cancelVideo} />
   {/if}
 
   <WarningsDialog

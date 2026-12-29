@@ -14,7 +14,7 @@ Cada punto se trabaja con la [skill `cn-task`](../.agents/skills/cn-task/SKILL.m
 ## Visión
 
 - v1: editor en web (vista y edición), escritorio y capy con el mismo código; historial solo en los hosts nativos (el web conserva `history.bundle` intacto como bytes opacos); copiar imagen, anotar imágenes e historial por adjunto.
-- Más adelante: cortar y comprimir video, grabar la pantalla (en web pediría `ffmpeg.wasm` o WebCodecs).
+- Más adelante: comprimir video y grabar la pantalla.
 
 ## Backlog
 

@@ -29,6 +29,7 @@
     onAnnotate?: () => void;
     onEditDiagram?: (() => void) | null;
     onConvertDiagram?: (() => void) | null;
+    onEditVideo?: (() => void) | null;
     onChipHistory?: (() => void) | null;
     onRemoveChip?: () => void;
     onTableOp?: (op: string) => void;
@@ -55,6 +56,7 @@
     onAnnotate = () => {},
     onEditDiagram = null,
     onConvertDiagram = null,
+    onEditVideo = null,
     onChipHistory = null,
     onRemoveChip = () => {},
     onTableOp = () => {},
@@ -141,6 +143,7 @@
     {#if onEditDiagram}<IconButton icon="pencil" label={t("Editar diagrama")} disabled={readOnly} onclick={onEditDiagram} />
     {:else if chipBar.media === "image"}<IconButton icon="pencil" label={t("Anotar")} disabled={readOnly} onclick={onAnnotate} />{/if}
     {#if onConvertDiagram}<IconButton icon="shapes" label={t("Convertir a Excalidraw")} disabled={readOnly} onclick={onConvertDiagram} />{/if}
+    {#if onEditVideo}<IconButton icon="scissors" label={t("Editar video")} disabled={readOnly} onclick={onEditVideo} />{/if}
     {#if onChipHistory && chipBar.media === "image"}<IconButton icon="history" label={t("Versiones de esta imagen")} onclick={onChipHistory} />{/if}
     <IconButton icon="trash" label={t("Quitar")} disabled={readOnly} onclick={onRemoveChip} />
   </div>

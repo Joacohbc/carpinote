@@ -31,6 +31,7 @@
     "@mermaid-js/diagram-timeline": "13.0.0",
     "@mermaid-js/mermaid-base": "13.0.0",
     "carpinote-core-wasm": "workspace:*",
+    "mediabunny": "1.66.8",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

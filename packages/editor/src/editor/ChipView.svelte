@@ -30,6 +30,7 @@
     onRemove?: (() => void) | null;
     onCopyImage?: (() => void) | null;
     onAnnotate?: (() => void) | null;
+    onEditVideo?: (() => void) | null;
     onOpen?: (() => void) | null;
     onEditDiagram?: (() => void) | null;
     onConvertDiagram?: (() => void) | null;
@@ -48,6 +49,7 @@
     onRemove = null,
     onCopyImage = null,
     onAnnotate = null,
+    onEditVideo = null,
     onOpen = null,
     onEditDiagram = null,
     onConvertDiagram = null,
@@ -79,6 +81,7 @@
         {#if readOnly}<span class="readonly">{t("Solo lectura")}</span>{/if}
         {#if canCopy}<IconButton icon="copy" label={t("Copiar imagen")} onclick={onCopyImage} />{/if}
         {#if onAnnotate && !readOnly && media === "image"}<IconButton icon="pencil" label={t("Anotar")} onclick={onAnnotate} />{/if}
+        {#if onEditVideo && !readOnly}<IconButton icon="scissors" label={t("Editar video")} onclick={onEditVideo} />{/if}
         {#if !readOnly && onRemove}<IconButton icon="trash" label={t("Quitar")} onclick={onRemove} />{/if}
         <IconButton icon="close" label={t("Cerrar (Esc)")} onclick={onClose} />
       </div>
