@@ -99,6 +99,7 @@ export interface DesktopHostSystem extends NoteHostSystem {
   listFonts(): Promise<string[]>;
   copyAsExport(request: NoteExportRequest): Promise<{ folder: string }>;
   clearExports(): Promise<number>;
+  readNotices(): Promise<string>;
 }
 
 export interface DesktopOpenedFile extends NoteFile {
@@ -762,6 +763,11 @@ export function createDesktopHost({
       await invoke("note_print");
     },
     clearExports: () => invoke("exports_clear"),
+    async readNotices() {
+      const response = await fetch("./THIRD_PARTY_NOTICES.txt");
+      if (!response.ok) throw new Error(t("Las licencias solo están en la app compilada."));
+      return response.text();
+    },
     async copyAsExport({ title, markdown, assetPrefix, assets }: NoteExportRequest) {
       const name = `${title.slice(0, 50)} ${localStamp(new Date())}`;
       return invoke("note_copy_export", { token: await ensureToken(), request: { name, markdown, assetPrefix, assets } });

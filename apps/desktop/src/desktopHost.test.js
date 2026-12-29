@@ -403,6 +403,18 @@ describe("DesktopHost contract", () => {
     expect(invoke).toHaveBeenCalledWith("exports_clear");
   });
 
+  it("reads the licenses that the build leaves with the interface", async () => {
+    const { host } = makeHost();
+    const fetchFile = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("zip 2 (MIT)")).mockResolvedValueOnce(new Response("", { status: 404 }));
+    try {
+      expect(await host.system.readNotices()).toBe("zip 2 (MIT)");
+      expect(fetchFile).toHaveBeenCalledWith("./THIRD_PARTY_NOTICES.txt");
+      await expect(host.system.readNotices()).rejects.toThrow(t("Las licencias solo están en la app compilada."));
+    } finally {
+      fetchFile.mockRestore();
+    }
+  });
+
   it("changes the app icon only where the system allows it", async () => {
     for (const platform of ["linux", "windows"]) {
       const { host, invoke } = makeHost({ platform });

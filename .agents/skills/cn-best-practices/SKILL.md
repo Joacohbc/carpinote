@@ -17,7 +17,7 @@ Stack (from `.docs/architecture.md`): Rust workspace: `carpinote-core` (native a
 
 ## 2. Offline and size rules for heavy packages
 - `@excalidraw/excalidraw` and `mermaid`: pinned in the lockfile, own chunk, assets/fonts copied into `dist/`, no CDN. After a bump, re-run the offline test and the bundle-size check (`perf-gate`).
-- Record every bundled package and font with its license in `.docs/third-party.md`.
+- Update the row in `.docs/third-party.md` when the project delegates a job to the library. The full license list is generated: run `pnpm notices` after changing `Cargo.lock` or a `Cargo.toml`, and add to `third-party/content.json` what a package does not declare.
 - `wasm-bindgen` is pinned to the same version in `Cargo.toml`, the devcontainer CLI and the workflows: bump them together.
 
 ## 3. Update protocol

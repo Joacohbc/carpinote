@@ -2,9 +2,16 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { excalidrawOffline, packageAlias } from "carpinote-editor/vite";
+import { excalidrawOffline, packageAlias, thirdPartyNotices } from "carpinote-editor/vite";
 
 const fromRoot = (path) => fileURLToPath(new URL(path, import.meta.url));
+
+/** Names and contents: a file without a hash in its name can change alone, and the pages must get it. */
+export function shellVersion(shell, bundle) {
+  const hash = createHash("sha256");
+  for (const name of shell) hash.update(`${name}\n`).update(bundle[name.slice(2)]?.source ?? "");
+  return hash.digest("hex").slice(0, 12);
+}
 
 function pwaPlugin(mode) {
   const single = mode === "single";
@@ -37,7 +44,7 @@ function pwaPlugin(mode) {
         return html.replace(/<head>/i, `<head>\n${meta}`);
       },
     },
-    generateBundle(_options, bundle) {
+    generateBundle: { order: "post", handler(_options, bundle) {
       if (single) return;
       const shell = [
         "./index.html",
@@ -48,7 +55,7 @@ function pwaPlugin(mode) {
         .map((name) => (name.startsWith("./") ? name : `./${name}`))
         .filter((name, index, list) => list.indexOf(name) === index)
         .sort();
-      const version = createHash("sha256").update(shell.join("\n")).digest("hex").slice(0, 12);
+      const version = shellVersion(shell, bundle);
       const source = `// Generated app-shell service worker. No external origins.
 const CACHE = "carpinote-${version}";
 const SHELL = ${JSON.stringify(shell, null, 2)};
@@ -94,7 +101,7 @@ self.addEventListener("fetch", (event) => {
 });
 `;
       this.emitFile({ type: "asset", fileName: "sw.js", source });
-    },
+    } },
   };
 }
 
@@ -102,7 +109,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === "single";
   return {
     base: "./",
-    plugins: [packageAlias(fromRoot("./src/")), excalidrawOffline({ inlineFonts: single }), svelte(), pwaPlugin(mode)],
+    plugins: [packageAlias(fromRoot("./src/")), excalidrawOffline({ inlineFonts: single }), svelte(), thirdPartyNotices({ rust: ["web"] }), pwaPlugin(mode)],
     resolve: {
       conditions: ["browser"],
     },

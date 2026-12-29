@@ -401,4 +401,16 @@ describe("WebHost", () => {
     host.system.print();
     expect(printed).toBe(1);
   });
+
+  it("reads the licenses from the page or from the file of the site", async () => {
+    const template = { content: { textContent: "inline" } };
+    const single = createWebHost({ env: { document: { getElementById: (id) => (id === "carpinote-notices" ? template : null) } }, storage: createMemoryStorage() });
+    expect(await single.system.readNotices()).toBe("inline");
+
+    const fetchFile = vi.fn().mockResolvedValueOnce(new Response("file")).mockResolvedValueOnce(new Response("", { status: 404 }));
+    const site = createWebHost({ env: { fetch: fetchFile, document: { getElementById: () => null } }, storage: createMemoryStorage() });
+    expect(await site.system.readNotices()).toBe("file");
+    expect(fetchFile).toHaveBeenCalledWith("./THIRD_PARTY_NOTICES.txt");
+    await expect(site.system.readNotices()).rejects.toThrow("app compilada");
+  });
 });

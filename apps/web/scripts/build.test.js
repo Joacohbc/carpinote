@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
@@ -20,10 +21,36 @@ function allFiles(dir) {
   });
 }
 
+const NOTICES_TEMPLATE = /<template id="carpinote-notices">([^<]*)<\/template>/;
+
 describe("static web build output", () => {
+  it("ships the licenses of the packages, the Rust crates, the fonts and the icons", () => {
+    const site = readFileSync(join(distDir, "THIRD_PARTY_NOTICES.txt"), "utf8");
+    const single = NOTICES_TEMPLATE.exec(readFileSync(singlePath, "utf8"))?.[1]
+      .replaceAll("&lt;", "<").replaceAll("&amp;", "&");
+    for (const notices of [site, single]) {
+      for (const name of ["react 19", "svelte 5", "@excalidraw/excalidraw 0", "@mermaid-js/mermaid-base 13", "@radix-ui/", "pele 1", "zip 2", "Rust standard library", "Excalifont", "Lucide icons", "Simple Icons"]) {
+        expect(notices, name).toMatch(new RegExp(`^${name}`, "m"));
+      }
+      expect(notices).toContain("SIL OPEN FONT LICENSE");
+      expect(notices).toMatch(/^@mermaid-js\/core \(THIRD_PARTY_NOTICES\)/m);
+      expect(notices).not.toMatch(/^(?:gix-pack|WebView2 loader) /m);
+    }
+    expect(readFileSync(join(distDir, "sw.js"), "utf8")).toContain('"./THIRD_PARTY_NOTICES.txt"');
+    expect(allFiles(distDir).filter((file) => file.endsWith("third-party-packages.json"))).toEqual([]);
+  });
+
+  it("renews the offline cache when only the text of the licenses changes", async () => {
+    const { shellVersion } = await import(pathToFileURL(join(appDir, "vite.config.js")).href);
+    const version = (source) => shellVersion(["./THIRD_PARTY_NOTICES.txt", "./icon.svg"], { "THIRD_PARTY_NOTICES.txt": { source } });
+    expect(version("one")).toBe(version("one"));
+    expect(version("one")).not.toBe(version("two"));
+  });
+
   it("ships a self-contained carpinote.html with hashed CSP and inline WASM", () => {
     expect(existsSync(singlePath), "run pnpm --filter carpinote-web build before tests").toBe(true);
-    const html = readFileSync(singlePath, "utf8");
+    // The licenses are inert text with the addresses of their projects.
+    const html = readFileSync(singlePath, "utf8").replace(NOTICES_TEMPLATE, "");
     const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html);
     expect(meta).not.toBeNull();
     const csp = meta[1];
