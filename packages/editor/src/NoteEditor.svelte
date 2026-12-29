@@ -97,6 +97,7 @@
     item: ChipInfo;
     source: Blob;
     duration: number;
+    canCompress: boolean;
   }
 
   interface EditingSceneSession {
@@ -827,12 +828,12 @@
     try {
       const [bytes, tools] = await Promise.all([(assetStore as AssetStore).bytesOf(item.staged), import("@/video/index.ts")]);
       const source = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeFor(item.name) });
-      const duration = await tools.videoDuration(source);
+      const description = await tools.describeVideo(source, item.name);
       if (disposed) return;
       videoTools = tools;
       preview = null;
       player = null;
-      videoSession = { item, source, duration };
+      videoSession = { item, source, ...description };
     } catch {
       if (!disposed) notice(tr("No se pudo abrir el video"));
     } finally {
@@ -1486,7 +1487,7 @@
   {/if}
 
   {#if videoSession}
-    <videoTools.VideoEditor source={videoSession.source} name={videoSession.item.name} duration={videoSession.duration} t={tr} {shortcuts} busy={videoBusy} onDirty={setAnnotationDirty} onApply={applyVideo} onCancel={cancelVideo} />
+    <videoTools.VideoEditor source={videoSession.source} name={videoSession.item.name} duration={videoSession.duration} canCompress={videoSession.canCompress} t={tr} {shortcuts} busy={videoBusy} onDirty={setAnnotationDirty} onApply={applyVideo} onCancel={cancelVideo} />
   {/if}
 
   <WarningsDialog

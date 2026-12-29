@@ -7,7 +7,16 @@ import { initCore } from "@/core.ts";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.ts";
 
-const convert = vi.hoisted(() => ({ trimVideo: vi.fn(), videoDuration: vi.fn() }));
+const convert = vi.hoisted(() => ({
+  convertVideo: vi.fn(),
+  describeVideo: vi.fn(),
+  VideoError: class extends Error {
+    constructor(reason) {
+      super(reason);
+      this.reason = reason;
+    }
+  },
+}));
 vi.mock("@/video/convert.ts", () => convert);
 
 const wasm = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
@@ -21,8 +30,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  convert.videoDuration.mockReset().mockResolvedValue(8);
-  convert.trimVideo.mockReset().mockImplementation(async (_blob, _name, { start }) => ({ blob: new Blob([new Uint8Array(4)]), start }));
+  convert.describeVideo.mockReset().mockResolvedValue({ duration: 8, canCompress: true });
+  convert.convertVideo.mockReset().mockImplementation(async (_blob, _name, { range: { start } }) => ({ blob: new Blob([new Uint8Array(4)]), start }));
 });
 
 afterEach(() => {
@@ -79,7 +88,7 @@ it("replaces the video in one undoable step and keeps it a video", async () => {
   note.moveStart(2);
   note.moveEnd(5);
   const replace = await createResult(note);
-  expect(convert.trimVideo.mock.calls[0][2]).toEqual({ start: 2, end: 5 });
+  expect(convert.convertVideo.mock.calls[0][2]).toEqual({ range: { start: 2, end: 5 }, quality: "original" });
   expect(chipOf(note.target).dataset.staged).toBe(staged);
   replace.click();
   await waitFor(() => chipOf(note.target).dataset.staged !== staged, "new video");
@@ -98,19 +107,46 @@ it("records the change as a version of that attachment", async () => {
 });
 
 it("leaves the note as it was when the video cannot be created", async () => {
-  convert.trimVideo.mockRejectedValue(new Error("no codec"));
+  convert.convertVideo.mockRejectedValue(new Error("no codec"));
   const note = await openEditor();
   const { staged } = chipOf(note.target).dataset;
   note.moveStart(2);
   button(note.editor, "Crear video").click();
   const alert = await waitFor(() => note.editor.querySelector('[role="alert"]'), "error");
-  expect(alert.textContent).toContain("no puede cortar");
+  expect(alert.textContent).toContain("no puede crear");
   expect(chipOf(note.target).dataset.staged).toBe(staged);
   expect(note.host.calls.staged).toHaveLength(1);
 });
 
+it("compresses the whole video and shows both sizes before replacing it", async () => {
+  const note = await openEditor();
+  const quality = note.editor.querySelector("select");
+  expect([...quality.options].map(({ value }) => value)).toEqual(["original", "high", "medium", "low"]);
+  quality.value = "low";
+  quality.dispatchEvent(new Event("change", { bubbles: true }));
+  flushSync();
+  await createResult(note);
+  expect(convert.convertVideo.mock.calls[0][2]).toEqual({ range: { start: 0, end: 8 }, quality: "low" });
+  expect(note.editor.textContent).toContain("Antes: 1 KB · Ahora: 1 KB");
+});
+
+it("says that a video would not get smaller", async () => {
+  convert.convertVideo.mockRejectedValue(new convert.VideoError("notSmaller"));
+  const note = await openEditor();
+  note.moveStart(1);
+  button(note.editor, "Crear video").click();
+  const alert = await waitFor(() => note.editor.querySelector('[role="alert"]'), "error");
+  expect(alert.textContent).toContain("ya está muy comprimido");
+});
+
+it("does not offer to compress where it is not possible", async () => {
+  convert.describeVideo.mockResolvedValue({ duration: 8, canCompress: false });
+  const note = await openEditor();
+  expect(note.editor.querySelector("select")).toBeNull();
+});
+
 it("says where the video starts when it could not cut at the chosen time", async () => {
-  convert.trimVideo.mockResolvedValue({ blob: new Blob(["x"]), start: 1 });
+  convert.convertVideo.mockResolvedValue({ blob: new Blob(["x"]), start: 1 });
   const note = await openEditor();
   note.moveStart(2);
   await createResult(note);
@@ -119,7 +155,7 @@ it("says where the video starts when it could not cut at the chosen time", async
 
 it("cancels the work with Escape without leaving the editor", async () => {
   let signal;
-  convert.trimVideo.mockImplementation((_blob, _name, _range, options) => new Promise((_resolve, reject) => {
+  convert.convertVideo.mockImplementation((_blob, _name, _range, options) => new Promise((_resolve, reject) => {
     signal = options.signal;
     signal.addEventListener("abort", () => reject(new Error("cancelled")));
   }));
@@ -143,7 +179,7 @@ it("asks before discarding a chosen part and counts it as unsaved work", async (
 });
 
 it("warns about a video that cannot be read", async () => {
-  convert.videoDuration.mockRejectedValue(new Error("unreadable"));
+  convert.describeVideo.mockRejectedValue(new Error("unreadable"));
   const note = await insertVideo();
   button(note.subbar, "Editar video").click();
   await waitFor(() => note.host.calls.notices.includes("No se pudo abrir el video"), "notice");

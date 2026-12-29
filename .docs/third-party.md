@@ -25,7 +25,7 @@ Una fila por trabajo que carpinote delega. Quedan fuera el framework, las herram
 | Editor de diagramas | `@excalidraw/excalidraw` | 0.18.1 | MIT | `packages/editor/src/excalidraw` | Se carga al usarlo; `excalidrawOffline` lo modifica al compilar ([D31](architecture.md#6-decisiones)) |
 | Lo exige Excalidraw | `react`, `react-dom` | 19.3.1 | MIT | `packages/editor/src/excalidraw/render.ts` | Ningún otro código los usa |
 | Convertir Mermaid en figuras de Excalidraw | `@excalidraw/mermaid-to-excalidraw` | 3.6.0 | MIT | `packages/editor/src/excalidraw/mermaidShapes.ts` | Se carga al usarlo ([D35](architecture.md#6-decisiones)) |
-| Cortar videos | `mediabunny` | 1.66.8 | MPL-2.0 | `packages/editor/src/video/convert.ts` | Se carga al usarlo; se distribuye sin modificar y su código fuente está en [su repositorio](https://github.com/Vanilagy/mediabunny) ([D49](architecture.md#6-decisiones)) |
+| Cortar y comprimir videos | `mediabunny` | 1.66.8 | MPL-2.0 | `packages/editor/src/video/convert.ts` | Se carga al usarlo; se distribuye sin modificar y su código fuente está en [su repositorio](https://github.com/Vanilagy/mediabunny) ([D49](architecture.md#6-decisiones)) |
 
 ## 2. Código que viene de capy
 

@@ -1,4 +1,4 @@
-// Trims videos with the codecs of the browser. Every result is checked before it can replace a video.
+// Trims and compresses videos with the codecs of the browser. Every result is checked before it can replace a video.
 import {
   BlobSource,
   BufferTarget,
@@ -18,7 +18,8 @@ import {
 } from "mediabunny";
 import type { ConversionOptions, InputVideoTrack, VideoCodec } from "mediabunny";
 import { extensionOf, mimeFor } from "@/assets/media.ts";
-import type { TimeRange } from "@/video/source.ts";
+import { QUALITY_FACTORS } from "@/video/source.ts";
+import type { TimeRange, VideoQuality } from "@/video/source.ts";
 
 /** How far a cut can be from the requested time before the video has to be encoded again. */
 const CUT_TOLERANCE_SECONDS = 0.05;
@@ -32,7 +33,10 @@ const DURATION_TOLERANCE_SECONDS = 0.5;
 /** Below 128 kb/s a small H.264 video gets the level 1b, which Chrome refuses to play. */
 const MIN_BITRATE = 200_000;
 
-export type VideoFailure = "unreadable" | "unsupported" | "invalid";
+/** A saving smaller than this is not worth the lost quality. */
+const MIN_SAVING = 0.05;
+
+export type VideoFailure = "unreadable" | "unsupported" | "invalid" | "notSmaller";
 
 export class VideoError extends Error {
   readonly reason: VideoFailure;
@@ -62,16 +66,25 @@ async function firstVideoTrack(input: Input): Promise<InputVideoTrack> {
   return track;
 }
 
-/** Encoding at the bitrate of the source keeps the quality without making the file larger. */
-async function encodingOf(track: InputVideoTrack, name: string): Promise<{ codec: VideoCodec; quality: Quality } | null> {
-  const [source, width, height, stats] = await Promise.all([track.getCodec(), track.getCodedWidth(), track.getCodedHeight(), track.computePacketStats()]);
+/** Codec to write the image of the video again, or null when this engine cannot do it. */
+async function codecFor(track: InputVideoTrack, name: string): Promise<VideoCodec | null> {
+  const [source, width, height, canDecode] = await Promise.all([track.getCodec(), track.getCodedWidth(), track.getCodedHeight(), track.canDecode()]);
+  if (!canDecode) return null;
   const mp4: VideoCodec[] = ["avc", "hevc", "vp9", "av1"];
   // WebKitGTK ignores the bitrate of VP9 and leaves a blurry image, so WebM prefers VP8.
   const candidates: VideoCodec[] = extensionOf(name) === "webm" ? ["vp8", "vp9", "av1"] : [...(source ? [source] : []), ...mp4.filter((codec) => codec !== source)];
-  const bitrate = Math.max(MIN_BITRATE, Math.round(stats.averageBitrate));
-  const codec = await getFirstEncodableVideoCodec(candidates, { width, height, quality: new Quality({ bitrate }) });
-  if (!codec || !(await track.canDecode())) return null;
-  return { codec, quality: new Quality({ bitrate }) };
+  return getFirstEncodableVideoCodec(candidates, { width, height });
+}
+
+/**
+ * A fraction of the bitrate of the source, or all of it to keep the quality. The size of the image never
+ * changes: WebKitGTK writes videos that nothing can play when it has to resize them.
+ */
+async function encodingOf(track: InputVideoTrack, name: string, quality: VideoQuality): Promise<{ codec: VideoCodec; quality: Quality } | null> {
+  const codec = await codecFor(track, name);
+  if (!codec) return null;
+  const { averageBitrate } = await track.computePacketStats();
+  return { codec, quality: new Quality({ bitrate: Math.max(MIN_BITRATE, Math.round(averageBitrate * QUALITY_FACTORS[quality])) }) };
 }
 
 async function run(blob: Blob, name: string, options: Pick<ConversionOptions, "trim" | "video" | "copy">, { signal, onProgress }: ConvertOptions): Promise<Blob> {
@@ -115,14 +128,17 @@ async function check(source: Blob, result: Blob, seconds: number, isEncoded: boo
   }
 }
 
-/** Length in seconds, also for recordings whose header does not declare it. */
-export async function videoDuration(blob: Blob): Promise<number> {
+export interface VideoDescription {
+  /** In seconds, also for recordings whose header does not declare it. */
+  duration: number;
+  canCompress: boolean;
+}
+
+/** Runs `work` on the video track; whatever fails while reading it means that the file is not readable. */
+async function reading<T>(blob: Blob, work: (track: InputVideoTrack) => Promise<T>): Promise<T> {
   const input = openInput(blob);
   try {
-    const track = await firstVideoTrack(input);
-    const seconds = await track.computeDuration();
-    if (!(seconds > 0)) throw new VideoError("unreadable");
-    return seconds;
+    return await work(await firstVideoTrack(input));
   } catch (cause) {
     throw cause instanceof VideoError ? cause : new VideoError("unreadable");
   } finally {
@@ -130,33 +146,44 @@ export async function videoDuration(blob: Blob): Promise<number> {
   }
 }
 
-export interface TrimmedVideo {
+export function describeVideo(blob: Blob, name: string): Promise<VideoDescription> {
+  return reading(blob, async (track) => {
+    const duration = await track.computeDuration();
+    if (!(duration > 0)) throw new VideoError("unreadable");
+    return { duration, canCompress: Boolean(await codecFor(track, name)) };
+  });
+}
+
+export interface VideoRequest {
+  range: TimeRange;
+  quality: VideoQuality;
+}
+
+export interface ConvertedVideo {
   blob: Blob;
-  /** Where the cut really starts: a video that cannot be encoded again only starts at a key frame. */
+  /** Where the video really starts: one that cannot be encoded again only starts at a key frame. */
   start: number;
 }
 
-async function describe(blob: Blob, name: string, start: number) {
-  const input = openInput(blob);
-  try {
-    const track = await firstVideoTrack(input);
-    const key = await new EncodedPacketSink(track).getKeyPacket(start);
-    const isAtKeyFrame = !key || Math.abs(start - key.timestamp) <= CUT_TOLERANCE_SECONDS;
-    return { isAtKeyFrame, keyFrame: Math.max(0, key?.timestamp ?? 0), encoding: isAtKeyFrame ? null : await encodingOf(track, name) };
-  } catch (cause) {
-    throw cause instanceof VideoError ? cause : new VideoError("unreadable");
-  } finally {
-    input.dispose();
-  }
+function planFor(blob: Blob, name: string, { range, quality }: VideoRequest) {
+  return reading(blob, async (track) => {
+    const key = await new EncodedPacketSink(track).getKeyPacket(range.start);
+    const isAtKeyFrame = !key || Math.abs(range.start - key.timestamp) <= CUT_TOLERANCE_SECONDS;
+    const mustEncode = quality !== "original" || !isAtKeyFrame;
+    const encoding = mustEncode ? await encodingOf(track, name, quality) : null;
+    return { encoding, keyFrame: Math.max(0, key?.timestamp ?? 0), isAtKeyFrame, duration: await track.computeDuration() };
+  });
 }
 
 /**
- * Keeps only the requested part. Without encoding again when it starts at a key frame; otherwise the
- * image is encoded, because copying would leave the removed part hidden inside the file.
+ * Keeps the requested part at the requested quality. The image is only encoded again to compress it or
+ * when the cut is not at a key frame, because copying would leave the removed part hidden in the file.
  */
-export async function trimVideo(blob: Blob, name: string, range: TimeRange, options: ConvertOptions = {}): Promise<TrimmedVideo> {
-  const { keyFrame, isAtKeyFrame, encoding } = await describe(blob, name, range.start);
+export async function convertVideo(blob: Blob, name: string, request: VideoRequest, options: ConvertOptions = {}): Promise<ConvertedVideo> {
+  const { range, quality } = request;
+  const { encoding, keyFrame, isAtKeyFrame, duration } = await planFor(blob, name, request);
   options.signal?.throwIfAborted();
+  if (quality !== "original" && !encoding) throw new VideoError("unsupported");
   const start = encoding ? range.start : keyFrame;
   const result = await run(blob, name, {
     trim: { start, end: range.end },
@@ -166,5 +193,8 @@ export async function trimVideo(blob: Blob, name: string, range: TimeRange, opti
   }, options);
   options.signal?.throwIfAborted();
   await check(blob, result, range.end - start, Boolean(encoding));
+  options.signal?.throwIfAborted();
+  const sizeOfPart = blob.size * ((range.end - start) / duration);
+  if (quality !== "original" && result.size > sizeOfPart * (1 - MIN_SAVING)) throw new VideoError("notSmaller");
   return { blob: result, start: isAtKeyFrame ? range.start : start };
 }

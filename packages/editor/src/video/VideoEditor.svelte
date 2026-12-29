@@ -3,11 +3,11 @@
   import { formatBytes } from "@/assets/media.ts";
   import { createShortcuts } from "@/preferences/shortcuts.ts";
   import { keepFocusInside } from "@/ui/focus.ts";
-  import { trimVideo } from "@/video/convert.ts";
+  import { VideoError, convertVideo } from "@/video/convert.ts";
   import { formatTime, movedRange } from "@/video/source.ts";
   import type { Translate } from "@/host.ts";
   import type { Shortcuts } from "@/preferences/shortcuts.ts";
-  import type { TimeRange } from "@/video/source.ts";
+  import type { TimeRange, VideoQuality } from "@/video/source.ts";
 
   interface Result {
     blob: Blob;
@@ -19,6 +19,7 @@
     source: Blob;
     name: string;
     duration: number;
+    canCompress?: boolean;
     t: Translate;
     shortcuts?: Shortcuts | null;
     /** The result is being stored in the note. */
@@ -28,7 +29,7 @@
     onCancel: () => void;
   }
 
-  let { source, name, duration, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
+  let { source, name, duration, canCompress = false, t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
 
   // The editor mounts once per video, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
@@ -37,6 +38,7 @@
   const sourceUrl = URL.createObjectURL(source);
   // svelte-ignore state_referenced_locally
   let range = $state<TimeRange>({ start: 0, end: duration });
+  let quality = $state<VideoQuality>("original");
   let result = $state.raw<Result | null>(null);
   let progress = $state<number | null>(null);
   let error = $state("");
@@ -46,7 +48,8 @@
   let work: AbortController | null = null;
 
   const isWorking = $derived(progress !== null);
-  const isChanged = $derived(range.start > 0 || range.end < duration);
+  const isChanged = $derived(range.start > 0 || range.end < duration || quality !== "original");
+  const qualities = $derived<[VideoQuality, string][]>([["original", t("Original")], ["high", t("Alta")], ["medium", t("Media")], ["low", t("Baja")]]);
   const length = $derived(range.end - range.start);
   const isMoved = $derived(Boolean(result) && Math.abs((result as Result).start - range.start) > 0.05);
 
@@ -72,6 +75,17 @@
     player.currentTime = change.start === undefined ? range.end : range.start;
   }
 
+  function chooseQuality(value: string): void {
+    quality = value as VideoQuality;
+    error = "";
+    onDirty(isChanged);
+  }
+
+  function failureOf(cause: unknown): string {
+    if (cause instanceof VideoError && cause.reason === "notSmaller") return t("El video ya está muy comprimido y no quedaría más liviano. La nota no cambió.");
+    return t("Este equipo no puede crear este video. La nota no cambió.");
+  }
+
   function onTime(): void {
     current = player.currentTime;
     if (result || player.paused || current < range.end) return;
@@ -91,14 +105,14 @@
     error = "";
     player.pause();
     try {
-      const { blob, start } = await trimVideo(source, name, { ...range }, {
+      const { blob, start } = await convertVideo(source, name, { range: { ...range }, quality }, {
         signal: controller.signal,
         onProgress: (value) => { if (work === controller) progress = value; },
       });
       if (controller.signal.aborted) return;
       result = { blob, start, url: URL.createObjectURL(blob) };
-    } catch {
-      if (!controller.signal.aborted) error = t("Este equipo no puede cortar este video. La nota no cambió.");
+    } catch (cause) {
+      if (!controller.signal.aborted) error = failureOf(cause);
     } finally {
       if (work === controller) {
         work = null;
@@ -166,7 +180,17 @@
         <output>{formatTime(range.end)}</output>
         <button onclick={() => move({ end: current })}>{t("Terminar aquí")}</button>
       </label>
-      <span>{t("Duración: {time}", { time: formatTime(length) })}</span>
+      <div class="row">
+        <span>{t("Duración: {time}", { time: formatTime(length) })}</span>
+        {#if canCompress}
+          <label class="quality">
+            <span>{t("Calidad")}</span>
+            <select class="cn-select" value={quality} onchange={(e) => chooseQuality(e.currentTarget.value)}>
+              {#each qualities as [id, label] (id)}<option value={id}>{label}</option>{/each}
+            </select>
+          </label>
+        {/if}
+      </div>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
@@ -220,6 +244,9 @@
   }
   .panel label { display: flex; align-items: center; gap: 8px; }
   .panel label > span { width: 4em; }
+  .row { display: flex; align-items: center; min-height: 26px; }
+  .panel .quality { margin-left: auto; }
+  .panel .quality > span { width: auto; }
   .panel input[type="range"], progress { flex: 1; min-width: 0; accent-color: var(--cn-accent); }
   progress { width: 100%; }
   output { min-width: 5em; text-align: right; color: var(--cn-fg); font-variant-numeric: tabular-nums; }

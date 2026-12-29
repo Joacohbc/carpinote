@@ -547,7 +547,7 @@ async function runCase({ name, mode, executable, deadline }) {
       await assertClean(cdp, monitor, deadline);
     });
 
-    await step("trim a video", async () => {
+    await step("trim and compress a video", async () => {
       const selector = '.nchip[data-asset="clip.mp4"]';
       const staged = `document.querySelector(${JSON.stringify(selector)})?.dataset.staged`;
       await dropBytes(cdp, "clip.mp4", CLIP, deadline);
@@ -565,6 +565,18 @@ async function runCase({ name, mode, executable, deadline }) {
       await waitFor(cdp, `!document.querySelector(".video-editor") && ${staged} !== ${JSON.stringify(original)}`, "replaced video", deadline);
       await undo(cdp, deadline);
       await waitFor(cdp, `${staged} === ${JSON.stringify(original)}`, "undo restores the video", deadline);
+      await openVideoEditor(cdp, selector, deadline);
+      await evaluate(cdp, `(() => {
+        const quality = document.querySelector(".video-editor select");
+        quality.value = "low";
+        quality.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`, deadline, "choosing the quality");
+      await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);
+      // The sample is already tiny, so the answer has to be that it would not get smaller.
+      await waitFor(cdp, `/muy comprimido|heavily compressed/.test(document.querySelector('.video-editor [role="alert"]')?.textContent ?? "")`, "refusal to grow the video", deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Cancelar|Cancel)$", deadline);
+      await clickButton(cdp, ".note-editor", "^(?:Descartar|Discard)$", deadline);
+      await waitFor(cdp, `!document.querySelector(".video-editor") && ${staged} === ${JSON.stringify(original)}`, "unchanged video", deadline);
       await assertClean(cdp, monitor, deadline);
     });
 

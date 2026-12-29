@@ -7,6 +7,11 @@ const EDITABLE_EXTENSIONS = ["mp4", "m4v", "mov", "webm"];
 /** Shortest video that can be left after trimming, in seconds. */
 export const MIN_SECONDS = 0.1;
 
+/** Part of the bitrate of the source that each quality keeps. */
+export const QUALITY_FACTORS = { original: 1, high: 0.6, medium: 0.35, low: 0.15 } as const;
+
+export type VideoQuality = keyof typeof QUALITY_FACTORS;
+
 export function isEditableVideo(item: Partial<Pick<ChipInfo, "media" | "name">> | null | undefined): boolean {
   return item?.media === "video" && EDITABLE_EXTENSIONS.includes(extensionOf(item.name));
 }
