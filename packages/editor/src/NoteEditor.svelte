@@ -1459,7 +1459,7 @@
   />
 
   {#if recorder}
-    <RecordingBar t={tr} startedAt={recorder.startedAt} isReady={Boolean(recorder.file)} {readOnly} isCovered={isNoteCovered} busy={recorderBusy} onInsert={insertRecording} onDiscard={discardRecording} />
+    <RecordingBar t={tr} startedAt={recorder.startedAt} isReady={Boolean(recorder.file)} {readOnly} isCovered={isNoteCovered || Boolean(player)} busy={recorderBusy} onInsert={insertRecording} onDiscard={discardRecording} />
   {/if}
 
   {#if showHistory && historyAvailable}

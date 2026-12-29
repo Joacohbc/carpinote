@@ -10,7 +10,7 @@ import { createMemoryHost } from "@/testing/memoryHost.ts";
 const convert = vi.hoisted(() => ({ seekableVideo: vi.fn(), describeVideo: vi.fn(), convertVideo: vi.fn(), VideoError: Error }));
 vi.mock("@/video/convert.ts", () => convert);
 
-vi.mock("@/excalidraw/render.ts", () => ({ mountScene: vi.fn(async () => ({ unmount() {} })), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
+vi.mock("@/excalidraw/render.ts", () => ({ mountScene: vi.fn(async () => ({ destroy() {} })), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
 
 const wasm = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 // 2026-12-29 15:07 in the time zone of the computer.
