@@ -57,6 +57,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Core WASM check | `cargo check -p carpinote-core --target wasm32-unknown-unknown` |
 | WASM dependency check | `cargo tree -p carpinote-wasm --target wasm32-unknown-unknown` (must not contain `gix-*`) |
 | Full build | `pnpm build && cargo build --workspace` |
+| Rust license notices | `pnpm notices` (needs `cargo install cargo-about --version 0.9.3 --locked --features cli` in the container; a test fails when they are outdated) |
 | Bench budgets | `pnpm bench` (after `pnpm -r build`; scripts in `bench/`, thresholds in `.docs/releases.md`) |
 | Workflow validation | actionlint or YAML parse on `.github/workflows/*.yml` inside the devcontainer (CI, Release, Pages and Bench run in the public GitHub repo) |
 
@@ -84,7 +85,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 - **TypeScript:** the editor, `core-wasm`, the web and the desktop UI are strict TypeScript without `any`; tests, scripts, `vite/`, `e2e` and `bench` stay in JavaScript. Data from outside (note JSON, IPC, preferences) enters as `unknown`.
 - **i18n:** every visible string goes through `t("Spanish literal")` with its English entry in the same change. Translations live only in `packages/editor/src/locales/` (`apps/desktop/src-tauri/src/locale.rs` for the native menu and dialogs), never inside the code that uses them; `translations.test.js` fails on missing or unused entries. `HistoryPanel` uses the host `t`/`lang` (no separate `getLang`), the default filename comes from `host.system.defaultFilename` or `t("sin-titulo.carpi")`, and the web/desktop entries follow the language preference (or the system locale) with `followLanguage`. Every message returned by Rust also needs its entry in `locales/messages.en.ts`.
 - **Design:** styles use `--cn-*` variables with defaults; no hardcoded colors.
-- **Third-party:** anything copied, bundled or adapted (including from capy) is recorded in `.docs/third-party.md` with its license.
+- **Third-party:** anything copied, bundled or adapted (including from capy) is recorded in `.docs/third-party.md` with its license, and its text ships in `THIRD_PARTY_NOTICES.txt` (D48). After any change to `Cargo.lock` or a `Cargo.toml`, run `pnpm notices` and commit `third-party/rust-*.json`; copied content goes in `third-party/content.json`.
 - **Tests:** every bug fix ships with a test that reproduces it; new logic goes where it can be unit-tested.
 - **Docs:** update the affected `.docs/` file and `.docs/context.md` in the same change, record new structural decisions as a `Dn` row in `.docs/architecture.md`, and delete finished items from `.docs/roadmap.md`.
 

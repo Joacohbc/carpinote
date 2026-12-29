@@ -217,6 +217,8 @@ export interface NoteHostSystem {
   updates?: NoteHostUpdates;
   /** Deletes the folders left by `copyAsExport` and returns how many there were. */
   clearExports?(): Promise<number>;
+  /** Licenses of the third-party software in the app, as plain text; missing when the host does not ship them. */
+  readNotices?(): Promise<string>;
   /** Alias for `bytes.openCancelled`. */
   openCancelled?(): Awaitable<void>;
   /** UI language for host-translated views such as the history panel timestamps. */

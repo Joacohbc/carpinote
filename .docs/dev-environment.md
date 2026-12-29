@@ -29,6 +29,13 @@ Herramientas de WASM dentro del contenedor (nunca en el host):
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 ```
 
+Para regenerar los avisos de licencias de Rust ([third-party.md §4](third-party.md#4-avisos-de-licencias)); no hace falta para compilar ni probar:
+
+```bash
+cargo install cargo-about --version 0.9.3 --locked --features cli
+cargo fetch --locked
+```
+
 El build de `core-wasm` consulta `wasm-bindgen --version` y falla si no coincide con `Cargo.lock`. `wasm-opt` es opcional: aplica `wasm-opt -Oz` si encuentra binaryen 134 o posterior y, si no, deja el WASM sin optimizar. El paquete `binaryen` de Ubuntu es más viejo y se omite.
 
 Todos los comandos se corren así:
@@ -57,6 +64,7 @@ devcontainer-cli agent exec -w -- bash -lc 'builtin cd /workspaces/capynote && <
 | Build de escritorio Linux | `cd apps/desktop && pnpm tauri build --bundles appimage` | Usa `@tauri-apps/cli` y las dependencias de Tauri del contenedor; `beforeBuildCommand` corre `pnpm build` (Vite) y deja el binario y el paquete en `target/release/bundle/`. |
 | Tests de bindings WASM | `pnpm --filter carpinote-core-wasm test` | Vitest en Node sobre el WASM ya construido; requiere el build anterior. |
 | Bench de rendimiento | `pnpm bench` | Requiere `pnpm -r build` antes; corre los scripts de `bench/` en Node con `happy-dom` y el WASM real y falla si supera los umbrales de [releases.md §4](releases.md#4-bench). |
+| Avisos de licencias de Rust | `pnpm notices` | Reescribe `third-party/rust-web.json` y `third-party/rust-desktop.json`. Hay que correrlo al cambiar `Cargo.lock` o un `Cargo.toml`; `pnpm test` falla si están desactualizados. |
 | Tests de Rust | `cargo test --workspace` | Un crate: `cargo test -p carpinote-core`, `cargo test -p carpinote-history`, `cargo test -p carpinote-wasm` o `cargo test -p carpinote-desktop`; los tests de historial que usan el CLI `git` se saltan con aviso si falta. |
 | Lint de Rust | `cargo clippy --workspace --all-targets -- -D warnings` | También `cargo fmt --all --check`. |
 | Core en WASM | `cargo check -p carpinote-core --target wasm32-unknown-unknown` | Comprueba que el core no usa nada incompatible con WASM. |

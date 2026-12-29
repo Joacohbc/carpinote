@@ -541,6 +541,14 @@ async function runCase({ name, mode, executable, deadline }) {
       await assertClean(cdp, monitor, deadline);
     });
 
+    await step("read the third-party licenses", async () => {
+      await clickButton(cdp, "body", "^(?:Preferencias|Preferences)$", deadline);
+      await waitFor(cdp, `!!document.querySelector("#cn-pref-notices")`, "licenses in Preferences", deadline);
+      await clickButton(cdp, "#cn-pref-panel-general", "^(?:Ver|View)$", deadline);
+      await waitFor(cdp, `/^Excalifont/m.test(document.querySelector(".notices")?.textContent ?? "")`, "third-party licenses", deadline);
+      await assertClean(cdp, monitor, deadline);
+    });
+
     return { name, via: saved.via };
   } catch (error) {
     if (monitor && cdp) {

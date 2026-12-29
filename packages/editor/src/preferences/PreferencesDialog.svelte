@@ -19,10 +19,11 @@
     hasIconChoice?: boolean;
     clearExports?: NoteHostSystem["clearExports"];
     updates?: NoteHostSystem["updates"];
+    readNotices?: NoteHostSystem["readNotices"];
     onClose?: () => void;
   }
 
-  let { preferences, listFonts = undefined, hasGpuChoice = false, hasIconChoice = false, clearExports = undefined, updates = undefined, onClose = () => {} }: Props = $props();
+  let { preferences, listFonts = undefined, hasGpuChoice = false, hasIconChoice = false, clearExports = undefined, updates = undefined, readNotices = undefined, onClose = () => {} }: Props = $props();
 
   const TABS = ["general", "appearance", "writing", "shortcuts"] as const;
   type Tab = (typeof TABS)[number];
@@ -67,6 +68,8 @@
   let isChecking = $state(false);
   let updateResult = $state("");
   let foundUpdate = $state<UpdateStatus | null>(null);
+  let notices = $state("");
+  let noticesError = $state("");
   let saveFailed = $state(false);
   let dialog = $state<HTMLDivElement>();
   let fontNames = $state<string[]>([]);
@@ -166,6 +169,21 @@
     }
   }
 
+  async function toggleNotices() {
+    if (!readNotices) return;
+    noticesError = "";
+    if (notices) {
+      notices = "";
+      return;
+    }
+    try {
+      notices = await readNotices();
+    } catch (error) {
+      const failure = translateError(error);
+      noticesError = t("No se pudieron leer las licencias: {error}", { error: failure instanceof Error ? failure.message : String(failure) });
+    }
+  }
+
   /** The host shows the progress in the window, which this dialog covers. */
   function startUpdate() {
     onClose();
@@ -245,6 +263,17 @@
             <button type="button" id="cn-pref-exports" aria-describedby="cn-pref-exports-hint" disabled={isClearing} onclick={emptyExports}>{t("Borrar")}</button>
           </div>
           <p class="result" role="status">{exportsResult}</p>
+        {/if}
+        {#if readNotices}
+          <div class="row">
+            <span class="label">{t("Licencias de terceros")}</span>
+            <button type="button" id="cn-pref-notices" aria-expanded={Boolean(notices)} onclick={toggleNotices}>{notices ? t("Ocultar") : t("Ver")}</button>
+          </div>
+          <p class="result" role="status">{noticesError}</p>
+          {#if notices}
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <pre class="notices" role="region" aria-label={t("Licencias de terceros")} tabindex="0">{notices}</pre>
+          {/if}
         {/if}
       </div>
       <div class="panel" role="tabpanel" id="cn-pref-panel-appearance" aria-labelledby="cn-pref-tab-appearance" hidden={tab !== "appearance"}>
@@ -369,6 +398,20 @@
   label, .label { color: var(--cn-fg-muted); }
   .result { margin: -4px 0 0; font-size: 12px; color: var(--cn-fg-muted); }
   .result:empty { display: none; }
+  .notices {
+    height: 260px;
+    margin: 0;
+    padding: 10px;
+    overflow: auto;
+    font-family: var(--cn-font-mono);
+    font-size: 11px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--cn-fg-muted);
+    border: 1px solid var(--cn-line);
+    border-radius: var(--cn-radius-ctl);
+  }
+  .notices:focus-visible { border-color: var(--cn-accent); outline: none; }
   .body :global(select) { min-width: 160px; }
   input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--cn-accent); }
   .alert { margin: 10px 0 0; color: var(--cn-danger); font-size: 12px; }

@@ -1,0 +1,33 @@
+{
+  "packages": {
+    "licenses": { "fuzzy": "MIT" },
+    "texts": {
+      "@excalidraw/excalidraw": "excalidraw.txt",
+      "@radix-ui/": "radix-ui.txt"
+    }
+  },
+  "crates": {
+    "alloc-stdlib": "alloc-stdlib.txt",
+    "block2": "objc2.txt",
+    "dispatch2": "objc2.txt",
+    "dlopen2": "dlopen2.txt",
+    "dlopen2_derive": "dlopen2.txt",
+    "objc2": "objc2.txt",
+    "objc2-": "objc2.txt",
+    "webview2-com": "webview2-rs.txt",
+    "webview2-com-": "webview2-rs.txt"
+  },
+  "content": [
+    { "name": "Rust standard library", "license": "MIT OR Apache-2.0", "text": "rust.txt", "source": "https://github.com/rust-lang/rust" },
+    { "name": "Lucide icons", "version": "1.96.0", "license": "ISC AND MIT", "text": "../../packages/editor/src/icons/LICENSE", "source": "https://github.com/lucide-icons/lucide" },
+    { "name": "Simple Icons", "version": "16.41.0", "license": "CC0-1.0", "text": "simple-icons.txt", "source": "https://github.com/simple-icons/simple-icons" },
+    { "name": "Excalifont", "license": "OFL-1.1", "text": "excalifont.txt", "source": "https://plus.excalidraw.com/excalifont" },
+    { "name": "Virgil", "license": "OFL-1.1", "text": "virgil.txt", "source": "https://github.com/excalidraw/virgil" },
+    { "name": "Nunito", "license": "OFL-1.1", "text": "nunito.txt", "source": "https://github.com/googlefonts/nunito" },
+    { "name": "Lilita One", "license": "OFL-1.1", "text": "lilita-one.txt", "source": "https://github.com/google/fonts/tree/main/ofl/lilitaone" },
+    { "name": "Assistant", "license": "OFL-1.1", "text": "assistant.txt", "source": "https://github.com/hafontia/Assistant" },
+    { "name": "Cascadia Code", "license": "OFL-1.1", "text": "cascadia-code.txt", "source": "https://github.com/microsoft/cascadia-code" },
+    { "name": "Comic Shanns", "license": "MIT", "text": "comic-shanns.txt", "source": "https://github.com/shannpersand/comic-shanns" },
+    { "name": "WebView2 loader", "license": "BSD-3-Clause", "text": "webview2-loader.txt", "source": "https://www.nuget.org/packages/Microsoft.Web.WebView2", "app": "desktop" }
+  ]
+}

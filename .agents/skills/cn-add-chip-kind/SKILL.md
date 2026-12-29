@@ -16,7 +16,7 @@ description: Add a new attachment kind to carpinote notes (annotated image, Exca
 - **Offline:** assets and fonts served from the build; no remote libraries, collaboration or embeds.
 - **Untrusted sources:** drop images that are not embedded, allow only `http`, `https` and `mailto` links, strict modes for renderers (`securityLevel: "strict"` for Mermaid).
 - **Agents:** `note.md` and exported prompts carry a readable text form of the source when one exists (Mermaid code).
-- **Third-party:** record bundled packages and fonts in `.docs/third-party.md`.
+- **Third-party:** record bundled packages and fonts in `.docs/third-party.md`; fonts and copied content also go in `third-party/content.json`, so that their license ships.
 
 ## Steps
 1. `cn-load-context` (attachments, format, security rows).

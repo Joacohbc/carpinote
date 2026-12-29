@@ -1335,7 +1335,7 @@
   {/each}
 
   {#if showPreferences && host?.preferences}
-    <PreferencesDialog preferences={host.preferences} listFonts={host.system?.listFonts} hasGpuChoice={host.system?.hasGpuChoice} hasIconChoice={host.system?.hasIconChoice} clearExports={host.system?.clearExports} updates={host.system?.updates} onClose={() => { showPreferences = false; }} />
+    <PreferencesDialog preferences={host.preferences} listFonts={host.system?.listFonts} hasGpuChoice={host.system?.hasGpuChoice} hasIconChoice={host.system?.hasIconChoice} clearExports={host.system?.clearExports} updates={host.system?.updates} readNotices={host.system?.readNotices} onClose={() => { showPreferences = false; }} />
   {/if}
 
   {#if documentDoc}

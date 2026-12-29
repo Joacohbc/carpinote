@@ -178,6 +178,15 @@ export function createWebHost({
     }
   }
 
+  /** `carpinote.html` carries the text inside; the site has it as a file that the service worker keeps. */
+  async function readNotices(): Promise<string> {
+    const inline = env.document?.getElementById("carpinote-notices") as HTMLTemplateElement | null | undefined;
+    if (inline) return inline.content?.textContent ?? "";
+    const response = await env.fetch?.call(env, "./THIRD_PARTY_NOTICES.txt");
+    if (!response?.ok) throw new Error(t("Las licencias solo están en la app compilada."));
+    return response.text();
+  }
+
   const host: WebHost = {
     capabilities,
     ioMode,
@@ -262,6 +271,7 @@ export function createWebHost({
       confirm: systemConfirm,
       listFonts: createFontLister(env),
       hasIconChoice: true,
+      readNotices,
       async saveExport(file) {
         download(env as WebEnv & Required<Pick<WebEnv, "document" | "Blob">>, file);
         return { path: file.name };

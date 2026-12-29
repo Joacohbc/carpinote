@@ -47,6 +47,8 @@ En `build-desktop`, el paso `Mark release build` escribe `CARPINOTE_RELEASE=$ver
 
 En Linux, el job de escritorio se compila en `ubuntu-24.04` (GLIBC 2.39) para que el AppImage y el `.deb` funcionen en Ubuntu 24.04 LTS, Linux Mint 22.x y distribuciones más nuevas. `Collect release files (Linux)` copia el AppImage generado por Tauri (`target/release/bundle/appimage/*.AppImage`) a `release-files/carpinote-<versión>-linux-x86_64.AppImage`, genera su `.sha256` con el nombre relativo para que `sha256sum -c` funcione en el mismo directorio y copia también el `.deb` y el `.rpm` que genera Tauri, que instalan `src-tauri/linux/carpinote.xml` para que el sistema reconozca los `.carpi` (el mismo tipo que declara `install.sh`; una prueba los compara). El AppImage incluye el binario y las bibliotecas de Tauri (WebKitGTK, GTK), así que el equipo no necesita esas dependencias instaladas.
 
+Todos los artefactos llevan los avisos de licencias dentro de la app ([third-party.md §4](third-party.md#4-avisos-de-licencias)); `carpinote-web.zip` los trae además como `THIRD_PARTY_NOTICES.txt`.
+
 El bundle de macOS se compila para `universal-apple-darwin` (requiere los objetivos `aarch64-apple-darwin` y `x86_64-apple-darwin`, que el workflow instala). Los builds de macOS y Windows salen sin un certificado de pago en v1 ([D12](architecture.md#6-decisiones)): no se configuran certificados ni cuentas de Apple.
 
 ### Instalación y desinstalación (Linux x86_64)

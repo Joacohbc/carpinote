@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NOTICES_FILE } from "carpinote-editor/vite";
 import { build } from "vite";
 
 const appDir = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -27,6 +28,10 @@ function extractPattern(html, pattern) {
 
 function escapeInline(text, tag) {
   return text.replace(new RegExp(`</${tag}`, "gi"), `<\\/${tag}`);
+}
+
+function escapeHtml(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 }
 
 function inlineSingleHtml() {
@@ -56,6 +61,8 @@ function inlineSingleHtml() {
   )).join("\n");
   const wasmBase64 = readFileSync(wasmFiles[0]).toString("base64");
 
+  const notices = escapeHtml(readFileSync(join(singleDir, NOTICES_FILE), "utf8"));
+
   html = html.replace(/<link\b[^>]*>/gi, "");
   html = html.replace(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>\s*/gi, "");
   for (const script of scripts) html = html.replace(script.tag, "");
@@ -83,7 +90,7 @@ function inlineSingleHtml() {
   );
   html = html.replace(
     "</body>",
-    () => `    <template id="carpinote-wasm" data-type="application/wasm">${wasmBase64}</template>\n    <script type="module">${js}</script>\n  </body>`,
+    () => `    <template id="carpinote-wasm" data-type="application/wasm">${wasmBase64}</template>\n    <template id="carpinote-notices">${notices}</template>\n    <script type="module">${js}</script>\n  </body>`,
   );
   writeFileSync(join(distDir, "carpinote.html"), html, "utf8");
 }
