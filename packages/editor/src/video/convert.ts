@@ -212,3 +212,11 @@ export async function convertVideo(blob: Blob, name: string, request: VideoReque
   if (quality !== "original" && result.size > sizeOfPart * (1 - MIN_SAVING)) throw new VideoError("notSmaller");
   return { blob: result, start: isAtKeyFrame ? range.start : start };
 }
+
+/** Browsers write recordings without their length or an index; writing them again adds both. */
+export async function seekableVideo(blob: Blob, name: string): Promise<Blob> {
+  const { duration } = await describeVideo(blob, name);
+  const result = await run(blob, name, { copy: { mode: "forced", shiftTolerance: Infinity } }, {});
+  await check(blob, result, duration);
+  return result;
+}

@@ -580,6 +580,22 @@ async function runCase({ name, mode, executable, deadline }) {
       await assertClean(cdp, monitor, deadline);
     });
 
+    await step("record the screen", async () => {
+      const selector = '.nchip[data-asset^="recording-"], .nchip[data-asset^="grabacion-"]';
+      await clickButton(cdp, ".toolbar", "^(?:Grabar la pantalla|Record the screen)$", deadline);
+      await waitFor(cdp, `/0:0[2-9]/.test(document.querySelector(".recording .time")?.textContent ?? "")`, "two recorded seconds", deadline);
+      await clickButton(cdp, ".recording", "^(?:Detener e insertar|Stop and insert)$", deadline);
+      await waitFor(cdp, `!!document.querySelector(${JSON.stringify(selector)}) && !document.querySelector(".recording")`, "recorded video in the note", deadline);
+      // The recording must have a length, or it could be neither searched nor trimmed.
+      await openVideoEditor(cdp, `:is(${selector})`, deadline);
+      await waitFor(cdp, `(() => {
+        const { duration } = document.querySelector(".video-editor video");
+        return Number.isFinite(duration) && duration > 1;
+      })()`, "length of the recording", deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Cancelar|Cancel)$", deadline);
+      await assertClean(cdp, monitor, deadline);
+    });
+
     await step("read the third-party licenses", async () => {
       await clickButton(cdp, "body", "^(?:Preferencias|Preferences)$", deadline);
       await waitFor(cdp, `!!document.querySelector("#cn-pref-notices")`, "licenses in Preferences", deadline);

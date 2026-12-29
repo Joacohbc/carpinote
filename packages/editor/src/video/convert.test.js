@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BlobSource, BufferTarget, Conversion, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output } from "mediabunny";
 import { describe, expect, it } from "vitest";
-import { convertVideo, describeVideo } from "@/video/convert.ts";
+import { convertVideo, describeVideo, seekableVideo } from "@/video/convert.ts";
 
 const fixture = (name) => new Blob([readFileSync(join(import.meta.dirname, "../testing/fixtures", name))], { type: "video/mp4" });
 const trim = (blob, range, options) => convertVideo(blob, "clip.mp4", { range, quality: "original" }, options);
@@ -73,6 +73,7 @@ describe("sound that lasts longer than the image", () => {
     expect(await secondsOf(longSound())).toBeCloseTo(3, 0);
     const { blob } = await trim(longSound(), { start: 0, end: await secondsOf(longSound()) });
     expect(await secondsOf(blob)).toBeCloseTo(3, 0);
+    expect(await secondsOf(await seekableVideo(longSound(), "clip.mp4"))).toBeCloseTo(3, 0);
   });
 });
 
