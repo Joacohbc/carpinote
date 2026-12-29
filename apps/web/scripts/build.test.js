@@ -33,6 +33,7 @@ describe("static web build output", () => {
         expect(notices, name).toMatch(new RegExp(`^${name}`, "m"));
       }
       expect(notices).toContain("SIL OPEN FONT LICENSE");
+      expect(notices).toMatch(/^mediabunny .*https:\/\/github\.com\/Vanilagy\/mediabunny$/m);
       expect(notices).toMatch(/^@mermaid-js\/core \(THIRD_PARTY_NOTICES\)/m);
       expect(notices).not.toMatch(/^(?:gix-pack|WebView2 loader) /m);
     }

@@ -1,6 +1,7 @@
 {
   "packages": {
     "licenses": { "fuzzy": "MIT" },
+    "sources": { "mediabunny": "https://github.com/Vanilagy/mediabunny" },
     "texts": {
       "@excalidraw/excalidraw": "excalidraw.txt",
       "@radix-ui/": "radix-ui.txt"

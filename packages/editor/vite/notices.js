@@ -23,13 +23,16 @@ function knownText(texts, name, read) {
 }
 
 /** Packages of the bundle with their license text; what a package does not declare comes from `content.json`. */
-export function packageEntries(packages, { licenses = {}, texts = {} }, read = readText) {
+export function packageEntries(packages, { licenses = {}, texts = {}, sources = {} }, read = readText) {
   return packages.map(({ name, version, identifier = licenses[name], text }) => {
     const found = text || knownText(texts, name, read);
     if (!found.trim() || !identifier) {
       throw new Error(`thirdPartyNotices: ${name} ${version} has no license ${identifier ? "text" : "name"}; add it to third-party/content.json`);
     }
-    return { name, version, license: identifier, text: found };
+    const source = sources[name];
+    // The MPL asks to say where the source is.
+    if (identifier === "MPL-2.0" && !source) throw new Error(`thirdPartyNotices: ${name} ${version} needs its source address in third-party/content.json`);
+    return { name, version, license: identifier, text: found, source };
   });
 }
 

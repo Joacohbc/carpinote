@@ -35,6 +35,12 @@ describe("third-party notices", () => {
     expect(entries.at(-1).license).toBe("MIT");
   });
 
+  it("says where the source of an MPL package is, or stops the build", () => {
+    const packages = [{ name: "files", version: "1.0.0", identifier: "MPL-2.0", text: "MPL" }];
+    expect(packageEntries(packages, { sources: { files: "https://example.com/files" } })[0].source).toBe("https://example.com/files");
+    expect(() => packageEntries(packages, {})).toThrow("files 1.0.0");
+  });
+
   it("adds the notices that a package has besides its license", () => {
     const dir = mkdtempSync(join(tmpdir(), "notices-"));
     try {

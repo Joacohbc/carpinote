@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { formatBytes } from "@/assets/media.ts";
   import { createShortcuts } from "@/preferences/shortcuts.ts";
   import { keepFocusInside } from "@/ui/focus.ts";
@@ -67,6 +67,12 @@
     result = null;
   }
 
+  /** The focused control can disappear or be disabled, and then no key would reach the dialog. */
+  async function keepFocus(): Promise<void> {
+    await tick();
+    dialog?.focus();
+  }
+
   function move(change: Partial<TimeRange>): void {
     range = movedRange(range, change, duration);
     error = "";
@@ -104,6 +110,7 @@
     progress = 0;
     error = "";
     player.pause();
+    void keepFocus();
     try {
       const { blob, start } = await convertVideo(source, name, { range: { ...range }, quality }, {
         signal: controller.signal,
@@ -117,6 +124,7 @@
       if (work === controller) {
         work = null;
         progress = null;
+        void keepFocus();
       }
     }
   }
@@ -124,8 +132,10 @@
   function cancel(): void {
     if (busy) return;
     if (isWorking) work?.abort();
-    else if (result) clearResult();
-    else onCancel();
+    else if (result) {
+      clearResult();
+      void keepFocus();
+    } else onCancel();
   }
 
   function confirm(): void {

@@ -18,6 +18,8 @@ const convert = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/video/convert.ts", () => convert);
+const excalidraw = vi.hoisted(() => ({ mountScene: vi.fn(), exportStoredScene: vi.fn(), sceneFromMermaid: vi.fn() }));
+vi.mock("@/excalidraw/render.ts", () => excalidraw);
 
 const wasm = readFileSync(join(import.meta.dirname, "../../../core-wasm/pkg/carpinote_core_wasm_bg.wasm"));
 let opened = null;
@@ -161,9 +163,11 @@ it("cancels the work with Escape without leaving the editor", async () => {
   }));
   const note = await openEditor();
   note.moveStart(2);
-  button(note.editor, "Crear video").click();
-  await waitFor(() => note.editor.querySelector("progress"), "progress");
-  note.editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  const create = button(note.editor, "Crear video");
+  create.focus();
+  create.click();
+  await waitFor(() => note.editor.querySelector("progress") && note.editor.contains(document.activeElement), "progress with the focus inside");
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   await waitFor(() => !button(note.editor, "Crear video").disabled, "ready again");
   expect(signal.aborted).toBe(true);
   expect(note.editor.querySelector('[role="alert"]')).toBeNull();
@@ -184,6 +188,17 @@ it("warns about a video that cannot be read", async () => {
   button(note.subbar, "Editar video").click();
   await waitFor(() => note.host.calls.notices.includes("No se pudo abrir el video"), "notice");
   expect(note.target.querySelector(".video-editor")).toBeNull();
+});
+
+it("does not open over another editor that opened meanwhile", async () => {
+  let describe;
+  convert.describeVideo.mockReturnValue(new Promise((resolve) => { describe = resolve; }));
+  const note = await insertVideo();
+  button(note.subbar, "Editar video").click();
+  button(note.target, "Dibujar un diagrama").click();
+  describe({ duration: 8, canCompress: true });
+  await waitFor(() => note.target.querySelector(".video-editor"), "video editor");
+  expect(excalidraw.mountScene).not.toHaveBeenCalled();
 });
 
 it("does not offer it for a format that it cannot read", async () => {

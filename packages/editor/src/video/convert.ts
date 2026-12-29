@@ -91,7 +91,8 @@ async function run(blob: Blob, name: string, options: Pick<ConversionOptions, "t
   const input = openInput(blob);
   const target = new BufferTarget();
   try {
-    const conversion = await Conversion.init({ input, output: new Output({ format: outputFormat(name), target }), showWarnings: false, ...options });
+    // The tags of the source can hold its location, or a cover that shows the removed part.
+    const conversion = await Conversion.init({ input, output: new Output({ format: outputFormat(name), target }), showWarnings: false, tags: {}, ...options });
     // A discarded track would silently leave the video without its sound or its image.
     if (!conversion.isValid || conversion.discardedTracks.length) throw new VideoError("unsupported");
     if (onProgress) conversion.onProgress = onProgress;
@@ -110,14 +111,20 @@ async function run(blob: Blob, name: string, options: Pick<ConversionOptions, "t
 }
 
 /** Some engines produce files that they cannot play, so an encoded result must also decode. */
-async function check(source: Blob, result: Blob, seconds: number, isEncoded: boolean): Promise<void> {
+async function check(source: Blob, result: Blob, seconds: number, { isEncoded = false, isTrimmed = false } = {}): Promise<void> {
   const before = openInput(source);
   const after = openInput(result);
   try {
     const [sourceTracks, tracks, duration] = await Promise.all([before.getTracks(), after.getTracks(), after.computeDuration()]);
     if (tracks.length !== sourceTracks.length || Math.abs(duration - seconds) > DURATION_TOLERANCE_SECONDS) throw new VideoError("invalid");
+    if (isTrimmed) {
+      const starts = await Promise.all(tracks.map((track) => track.getFirstTimestamp()));
+      // Players skip what comes before zero, but it would still be in the file.
+      if (starts.some((start) => start < -SHIFT_TOLERANCE_SECONDS)) throw new VideoError("invalid");
+    }
     if (!isEncoded) return;
-    const sample = await new VideoSampleSink(await firstVideoTrack(after)).getSample(duration / 2);
+    const track = await firstVideoTrack(after);
+    const sample = await new VideoSampleSink(track).getSample((await track.computeDuration()) / 2);
     if (!sample) throw new VideoError("invalid");
     sample.close();
   } catch (cause) {
@@ -129,26 +136,32 @@ async function check(source: Blob, result: Blob, seconds: number, isEncoded: boo
 }
 
 export interface VideoDescription {
-  /** In seconds, also for recordings whose header does not declare it. */
+  /** In seconds, with the sound when it lasts longer; also for recordings whose header does not declare it. */
   duration: number;
   canCompress: boolean;
 }
 
 /** Runs `work` on the video track; whatever fails while reading it means that the file is not readable. */
-async function reading<T>(blob: Blob, work: (track: InputVideoTrack) => Promise<T>): Promise<T> {
+async function reading<T>(blob: Blob, work: (track: InputVideoTrack, input: Input) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   const input = openInput(blob);
+  let cancel = () => {};
+  const cancelled = new Promise<never>((_resolve, reject) => { cancel = () => reject(new Error("cancelled")); });
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
-    return await work(await firstVideoTrack(input));
+    return await Promise.race([firstVideoTrack(input).then((track) => work(track, input)), cancelled]);
   } catch (cause) {
+    signal?.throwIfAborted();
     throw cause instanceof VideoError ? cause : new VideoError("unreadable");
   } finally {
+    signal?.removeEventListener("abort", cancel);
     input.dispose();
   }
 }
 
 export function describeVideo(blob: Blob, name: string): Promise<VideoDescription> {
-  return reading(blob, async (track) => {
-    const duration = await track.computeDuration();
+  return reading(blob, async (track, input) => {
+    const duration = await input.computeDuration();
     if (!(duration > 0)) throw new VideoError("unreadable");
     return { duration, canCompress: Boolean(await codecFor(track, name)) };
   });
@@ -165,14 +178,14 @@ export interface ConvertedVideo {
   start: number;
 }
 
-function planFor(blob: Blob, name: string, { range, quality }: VideoRequest) {
-  return reading(blob, async (track) => {
-    const key = await new EncodedPacketSink(track).getKeyPacket(range.start);
+function planFor(blob: Blob, name: string, { range, quality }: VideoRequest, signal?: AbortSignal) {
+  return reading(blob, async (track, input) => {
+    const key = await new EncodedPacketSink(track).getKeyPacket(range.start, { verifyKeyPackets: true });
     const isAtKeyFrame = !key || Math.abs(range.start - key.timestamp) <= CUT_TOLERANCE_SECONDS;
     const mustEncode = quality !== "original" || !isAtKeyFrame;
     const encoding = mustEncode ? await encodingOf(track, name, quality) : null;
-    return { encoding, keyFrame: Math.max(0, key?.timestamp ?? 0), isAtKeyFrame, duration: await track.computeDuration() };
-  });
+    return { encoding, keyFrame: Math.max(0, key?.timestamp ?? 0), isAtKeyFrame, duration: await input.computeDuration() };
+  }, signal);
 }
 
 /**
@@ -181,18 +194,19 @@ function planFor(blob: Blob, name: string, { range, quality }: VideoRequest) {
  */
 export async function convertVideo(blob: Blob, name: string, request: VideoRequest, options: ConvertOptions = {}): Promise<ConvertedVideo> {
   const { range, quality } = request;
-  const { encoding, keyFrame, isAtKeyFrame, duration } = await planFor(blob, name, request);
+  const { encoding, keyFrame, isAtKeyFrame, duration } = await planFor(blob, name, request, options.signal);
   options.signal?.throwIfAborted();
   if (quality !== "original" && !encoding) throw new VideoError("unsupported");
   const start = encoding ? range.start : keyFrame;
   const result = await run(blob, name, {
     trim: { start, end: range.end },
     // Only the image is ever encoded again: not every engine can write the sound of an MP4.
-    copy: { mode: encoding ? "preferred" : "forced", shiftTolerance: SHIFT_TOLERANCE_SECONDS },
+    // A track that can only start earlier is discarded, and then the whole video is refused.
+    copy: { mode: encoding ? "preferred" : "forced", shiftTolerance: SHIFT_TOLERANCE_SECONDS, boundaryTolerance: SHIFT_TOLERANCE_SECONDS },
     ...(encoding ? { video: { ...encoding, forceTranscode: true } } : {}),
   }, options);
   options.signal?.throwIfAborted();
-  await check(blob, result, range.end - start, Boolean(encoding));
+  await check(blob, result, range.end - start, { isEncoded: Boolean(encoding), isTrimmed: true });
   options.signal?.throwIfAborted();
   const sizeOfPart = blob.size * ((range.end - start) / duration);
   if (quality !== "original" && result.size > sizeOfPart * (1 - MIN_SAVING)) throw new VideoError("notSmaller");

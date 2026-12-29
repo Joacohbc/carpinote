@@ -180,6 +180,7 @@
   let videoTools = $state.raw<VideoModule | null>(null) as VideoModule;
   let videoSession = $state.raw<VideoState | null>(null);
   let videoBusy = $state(false);
+  const isNoteCovered = $derived(Boolean(annotating || diagram || sceneSession || videoSession));
   let noteRoot = $state<HTMLElement>();
 
   let editorRef = $state<EditorInstance | null>(null);
@@ -550,8 +551,13 @@
     if (saved && !saved.cancelled) notice(tr("Exportado en {path}", { path: saved.path ?? `${stem}.zip` }));
   });
 
+  /** Only one full-window editor at a time, also while it loads: they share the unsaved state. */
+  function isEditorOpen(): boolean {
+    return isNoteCovered || annotationBusy || diagramOpening || sceneBusy || videoBusy;
+  }
+
   async function annotate(item: ChipInfo | null | undefined): Promise<void> {
-    if (!item || readOnly || annotating || annotationBusy) return;
+    if (!item || readOnly || isEditorOpen()) return;
     annotationBusy = true;
     try {
       // Pending changes get their checkpoint first, so the replacement warning knows about it.
@@ -642,7 +648,7 @@
   }
 
   async function editDiagram(item: ChipInfo | null | undefined): Promise<void> {
-    if (readOnly || diagram || sceneSession || annotationBusy || sceneBusy || diagramOpening) return;
+    if (readOnly || isEditorOpen()) return;
     const code = mermaidCode(item?.extra);
     if (code !== null) {
       diagramOpening = true;
@@ -687,7 +693,7 @@
 
   /** Opens the shapes of a Mermaid diagram as a drawing that replaces it when applied. */
   async function convertDiagram(item: ChipInfo | null | undefined): Promise<void> {
-    if (readOnly || diagram || sceneSession || annotationBusy || sceneBusy || diagramOpening) return;
+    if (readOnly || isEditorOpen()) return;
     const code = mermaidCode(item?.extra);
     if (code === null) return;
     diagramOpening = true;
@@ -759,7 +765,7 @@
   }
 
   async function drawDiagram(): Promise<void> {
-    if (readOnly || sceneSession || sceneBusy || diagramOpening) return;
+    if (readOnly || isEditorOpen()) return;
     const insertion = editorRef?.beginChipInsertion();
     if (!insertion) return;
     diagramOpening = true;
@@ -823,7 +829,7 @@
   }
 
   async function editVideo(item: ChipInfo | null | undefined): Promise<void> {
-    if (!item || readOnly || videoSession || videoBusy) return;
+    if (!item || readOnly || isEditorOpen()) return;
     videoBusy = true;
     try {
       const [bytes, tools] = await Promise.all([(assetStore as AssetStore).bytesOf(item.staged), import("@/video/index.ts")]);
