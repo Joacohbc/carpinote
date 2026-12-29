@@ -1,7 +1,7 @@
 ---
 name: cn-big-plan
-description: Plan and orchestrate a multi-step carpinote initiative as a DAG of vertical slices - dependent slices as stacked PRs, independent ones on branches in the main checkout when they touch disjoint files. Use for multi-point work like v1 (T2, N1, N11, N2a–N2c, N3a–N3b) or N5+N4a+N4b.
-argument-hint: "plan|status|restack|cleanup [initiative slug or description]"
+description: Plan and orchestrate a multi-step carpinote initiative as a DAG of vertical slices - dependent slices as stacked PRs, independent ones on branches in the main checkout when they touch disjoint files. Use for work that needs several PRs. With iterate, delivers every slice unattended and opens its PR.
+argument-hint: "plan|iterate|status|restack|cleanup [initiative slug or description]"
 ---
 
 # Big plan (DAG + stacked PRs + parallel slices)
@@ -19,6 +19,16 @@ argument-hint: "plan|status|restack|cleanup [initiative slug or description]"
 - Stacked: `git switch -c feat/<slug>-s2 feat/<slug>-s1`, then `gh pr create --base feat/<slug>-s1` after asking.
 - Parallel (only when slices touch disjoint files): create the branch in the main checkout first (`git fetch origin && git switch -c feat/<slug>-s3 origin/main`), never a worktree; otherwise run slices sequentially.
 - Update `Status` and `PR` in the tracker as each slice finishes.
+
+## iterate (unattended)
+Runs `plan` and `execute` without pauses after one confirmation, using the `iterate` mode of `/cn-task` for each slice. Its planning, authorization limits, testing and stop conditions apply here too. Only when the user asks for it by name.
+
+1. **Plan:** build the DAG and ask every open question for **all** the slices in one message. Write each Task Card in the tracker, plus the acceptance criteria of the initiative. `task-judge` must return `PASS` on them. Show **one contract**: objectives, the slice that solves each one, round limits per slice and how many slices may end `blocked` before everything stops (default 1). Wait for confirmation; then it is frozen.
+2. **Execute in topological order, one slice at a time:** `/cn-task iterate` with its approved card (its planning and contract are already confirmed). The tracker's `Base` replaces `main` for the branch, the review diff and the PR.
+3. **Test the combination:** a stacked branch already contains the slices below it; run the full suite there before opening its PR. When independent slices are done, merge them into a temporary local branch, run the full suite and delete that branch.
+4. **Judge the initiative** with `task-judge` on the combined result. Send each failure back to the slice that owns it.
+5. **If a slice stops,** mark it `blocked`, pause what depends on it and continue with the independent ones.
+6. **Report** the tracker, the PRs in merge order, the evidence and the decisions made without the user. The user merges; `restack` and `cleanup` come after.
 
 ## restack
 ```bash
