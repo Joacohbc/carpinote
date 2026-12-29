@@ -8,7 +8,7 @@ description: Add or change a NoteHost capability (file open/save, staging, asset
 **Entry rule:** the editor only talks to `NoteHost` (`.docs/architecture.md` §3). It never imports Tauri, capy, File System Access or OPFS directly.
 
 ## Rules
-- Define the capability once in the `NoteHost` contract with a JS doc type; bytes as `Uint8Array`/`Blob`, never base64 or JSON.
+- Define the capability once in the `NoteHost` contract (`packages/editor/src/host.ts`, strict TypeScript); bytes as `Uint8Array`/`Blob`, never base64 or JSON.
 - Implement it in **every** host: WebHost (File System Access or fallback `<input type=file>` + download), DesktopHost (Tauri; atomic writes), CapyHost (`invoke`).
 - If a host cannot support it (for example the clipboard outside a secure context), expose `supports.<capability> = false` and the editor hides the button; it never shows a button that fails.
 - Host-specific extras go in `actions`, not in the contract.

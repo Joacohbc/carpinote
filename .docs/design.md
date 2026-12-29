@@ -1,6 +1,6 @@
 # Diseño
 
-> **Estado:** S4 fija los tokens y las reglas de estilo del editor reutilizable. Los valores por defecto viven en [`packages/editor/src/theme.css`](../packages/editor/src/theme.css) y los hosts pueden sobrescribirlos.
+Tokens y reglas de estilo del editor reutilizable. Los valores por defecto viven en [`packages/editor/src/theme.css`](../packages/editor/src/theme.css) y los hosts pueden sobrescribirlos.
 
 ## 1. Tokens `--cn-*`
 

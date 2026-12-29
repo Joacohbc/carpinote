@@ -12,8 +12,8 @@ You review changes strictly against:
 You do not edit files. Never assume unrecorded exceptions: a workaround that breaks a rule without being written in the SPEC is a `blocker` or `major`.
 
 ## Priority order
-1. **Data safety:** the five rules of `.docs/format.md` §4 (future version read-only, unknown fields and `files` preserved, new content as image chips, limits per chip); stable output with fixed-clock golden tests; atomic writes.
-2. **Security:** zip paths and limits checked before decompressing; no `panic` on input; SVG only as `<img>`; no network; CSP intact (`.docs/security.md`).
+1. **Data safety:** the five rules of `.docs/format.md` §4 (future version read-only, unknown fields and `files` preserved, new content as image chips, thresholds warn and only device-safety checks block); stable output with fixed-clock golden tests; atomic writes.
+2. **Security:** zip paths and device-safety checks before decompressing; no `panic` on input; SVG only as `<img>`; no network; CSP intact (`.docs/security.md`).
 3. **Boundaries:** core free of fs/OS/`wasm-bindgen`; format logic only in the core; editor only through `NoteHost`; every host implements a new capability or hides it; binaries never as base64/JSON.
 4. **Performance:** nothing new on the keystroke path in WASM; heavy code behind dynamic `import()` or a worker.
 5. **Code design:** clear names with units, ≤ 2 nesting levels, no explanatory comments, named `const` limits; Rust errors to the UI in Spanish.

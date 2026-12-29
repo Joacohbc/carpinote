@@ -1,6 +1,6 @@
 # CI, releases y bench
 
-> **Estado:** S7 agrega los workflows de GitHub Actions en `.github/workflows/` y los scripts de rendimiento en `bench/`. El repositorio es `Joacohbc/carpinote`; los tags semver `vX.Y.Z` disparan el release, que sella la versión en el checkout de CI, publica los bundles de escritorio y la web, empaqueta el AppImage de Linux con su `.sha256` y habilita la auto-update en las compilaciones de release. `install.sh` y `uninstall.sh` instalan y quitan carpinote en Linux `x86_64`.
+Workflows de GitHub Actions (`.github/workflows/`) y scripts de rendimiento (`bench/`) del repositorio `Joacohbc/carpinote`. Un tag semver `vX.Y.Z` publica una versión; los pasos están en la [skill `cn-release`](../.agents/skills/cn-release/SKILL.md).
 
 ## 1. Workflows
 

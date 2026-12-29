@@ -5,7 +5,7 @@ Stack: Rust core compiled native and to WASM (`wasm-bindgen`), Svelte 5 editor, 
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish); the domain vocabulary is in `.docs/context.md`.
 
-**Status: workspace ready (S0); `crates/carpinote-core` implements the in-memory `.carpi` archive layer, limits and the history tree shape rule (S1); `crates/carpinote-history` implements native-only git history on the gix crates (S2); `crates/carpinote-wasm` and `packages/core-wasm` expose the core to JS as an ES module (S3); `packages/editor` is the reusable Svelte 5 note editor with `NoteHost`, pure JS model/editing modules, `--cn-*` theme and `es`/`en` i18n (S4); `apps/web` implements the WebHost, the static PWA and the self-contained `carpinote.html` (S5); `apps/desktop` mounts the editor in a Tauri v2 app with `DesktopHost` (S6); `.github/workflows/` holds the CI, release, Pages and bench workflows and `bench/` the lightweight performance scripts (S7).** Work follows `.docs/roadmap.md` point by point (N12 is the only one left). capy consumes this repo at the full commit SHA in its `.capynote-rev`.
+Everything described here is implemented; pending work lives only in `.docs/roadmap.md`. capy consumes this repo at the full commit SHA in its `.capynote-rev`.
 
 ## Where to look
 
@@ -23,6 +23,7 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 | Devcontainer, modules, commands, troubleshooting | `.docs/dev-environment.md` |
 | Code and dependencies from capy or third parties, licenses | `.docs/third-party.md` |
 | Domain vocabulary | `.docs/context.md` |
+| Who settled each choice, options and why | `.docs/decisiones.md` |
 | Pending work, open decisions | `.docs/roadmap.md` |
 
 ## Commands
@@ -113,7 +114,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 | Skill | Use when |
 | --- | --- |
 | `cn-load-context` | Starting any task: maps the area you touch to the docs and skill to read |
-| `cn-task` | `plan` / `approve` / `review` / `finish` workflow for any feature, fix or refactor |
+| `cn-task` | `plan` / `approve` / `review` / `finish` workflow for any feature, fix or refactor; `judge`, `improve` and unattended `iterate` |
 | `cn-fix` | Small, localized surgical fix; escalates to `/cn-task plan` if larger |
 | `cn-explain` | Read-only explanation of a flow, module or diff with Mermaid diagrams |
 | `cn-validate-idea` | Critically validate a product or technical idea against `.docs/` |
@@ -121,6 +122,8 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 | `cn-compress` | Deduplicate and shrink `.docs/`, `AGENTS.md` and skills |
 | `cn-run-local` | Build, test, lint and check carpinote inside the devcontainer |
 | `cn-best-practices` | Rust/WASM/Svelte standards and dependency updates |
+| `cn-research` | Answering a stack question from the official docs, at the versions in use |
+| `cn-release` | Tagging and publishing a version |
 | `cn-change-format` | Touching the zip, `doc.json`, chips, limits, versions or history |
 | `cn-add-host-capability` | Adding or changing a `NoteHost` capability across web, desktop and capy |
 | `cn-add-chip-kind` | Adding a new attachment kind (annotated image, diagram, Mermaid…) |
@@ -131,6 +134,7 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 | --- | --- |
 | `test-runner` | Running the Rust, WASM and frontend suites and reporting pass/fail |
 | `code-reviewer` | Reviewing a diff against the approved SPEC, these rules and `.docs/` |
+| `task-judge` | Independent PASS/FAIL verdict on a Task Card or a branch against it |
 | `format-auditor` | A diff touches the format: checks the compatibility rules, golden output and limits |
 | `security-auditor` | A diff touches zip/bundle parsing, SVG, `.excalidraw`, pastes, CSP or file writes |
 | `perf-gate` | A diff can affect keystroke latency, open/save time or bundle size |
@@ -139,7 +143,9 @@ macOS and Windows are verified in CI only. Skill `cn-run-local` wraps these comm
 ## Workflow
 
 - Roadmap point or standard task: `/cn-task plan` → `/cn-task approve` → `/cn-task review` → `/cn-task finish`
+- Unattended, up to an open PR (only when asked by name): `/cn-task iterate`, or `/cn-big-plan iterate` for several PRs
+- Verdict on a card or branch: `/cn-task judge`; improvements by aspect against `.docs/`: `/cn-task improve`
 - Small surgical fix: `/cn-fix`
 - Multi-step / parallel initiative: `/cn-big-plan`
 - Discovery & comprehension: `/cn-validate-idea`, `/cn-explain`
-- Doc deduplication: `/cn-compress`; dependencies: `/cn-best-practices`
+- Doc deduplication: `/cn-compress`; dependencies: `/cn-best-practices`; stack questions: `/cn-research`; publishing: `/cn-release`

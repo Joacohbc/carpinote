@@ -1,6 +1,6 @@
 # Testing
 
-> **Estado:** S0 deja el workspace y las suites mínimas; S1 suma las pruebas unitarias y golden de `carpinote-core` y sus fixtures de capy; S2 suma el historial nativo en `carpinote-history` con pruebas unitarias, de lector no confiable e integración con el CLI `git`; S3 suma las bindings WASM probadas en Node con Vitest; S4 suma las pruebas del editor portado, de sus módulos puros y de sus componentes Svelte con un `NoteHost` en memoria; S5 suma las pruebas del WebHost, de los adaptadores de almacenamiento y del artefacto `carpinote.html`; S6 suma las pruebas del backend de escritorio en Rust, de `DesktopHost` y de la UI de escritorio con `invoke` simulado; S7 suma los workflows de CI, releases, Pages y bench en `.github/workflows/` y los scripts de rendimiento de `bench/`. Esta es la estrategia que cada punto del [roadmap](roadmap.md) tiene que cumplir; los comandos están en [dev-environment.md](dev-environment.md) y el detalle de CI, releases y umbrales en [releases.md](releases.md).
+Estrategia de pruebas que cumple todo cambio. Los comandos están en [dev-environment.md](dev-environment.md) y el detalle de CI, releases y umbrales en [releases.md](releases.md).
 
 Todo se compila y prueba dentro del devcontainer; nada se instala en el host. macOS y Windows se prueban en CI.
 
