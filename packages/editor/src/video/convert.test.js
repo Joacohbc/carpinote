@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BlobSource, BufferTarget, Conversion, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output } from "mediabunny";
 import { describe, expect, it } from "vitest";
+import { createVideo } from "@/video/compose.ts";
 import { convertVideo, describeVideo, seekableVideo } from "@/video/convert.ts";
 
 const fixture = (name) => new Blob([readFileSync(join(import.meta.dirname, "../testing/fixtures", name))], { type: "video/mp4" });
@@ -39,6 +40,15 @@ describe("convertVideo without encoders", () => {
     const { blob, start } = await trim(clip(), { start: 1.5, end: 3 });
     expect(start).toBe(1);
     expect((await contentOf(blob)).frames).toBe(20);
+  });
+
+  it("shortens with the timeline, and refuses what needs an encoder", async () => {
+    const piece = (start, end, removed = false) => ({ start, end, removed, marks: null });
+    const edit = { crop: null, quality: "original" };
+    const { blob, start } = await createVideo(clip(), "clip.mp4", { ...edit, segments: [piece(0, 1, true), piece(1, 1.5), piece(1.5, 2), piece(2, 3, true)] });
+    expect(start).toBe(1);
+    expect((await contentOf(blob)).seconds).toBeCloseTo(1, 0);
+    await expect(createVideo(clip(), "clip.mp4", { ...edit, segments: [piece(0, 1), piece(1, 2, true), piece(2, 3)] })).rejects.toMatchObject({ reason: "unsupported" });
   });
 
   it("does not change the source", async () => {

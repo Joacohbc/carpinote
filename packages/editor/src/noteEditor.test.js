@@ -1291,7 +1291,7 @@ describe("NoteEditor with a memory NoteHost", () => {
 
       it("shows icons named with their key", async () => {
         const { annotator } = await openAnnotator();
-        const names = ["Flecha (A)", "Rectángulo (R)", "Lápiz (P)", "Texto (T)", "Numerar (N)", "Pixelar (X)", "Recortar (C)", "Agregar espacio (S)", "Borrar trazo (E)", "Cuentagotas (I)", "Fino", "Medio", "Grueso"];
+        const names = ["Flecha (A)", "Línea (L)", "Rectángulo (R)", "Lápiz (P)", "Texto (T)", "Numerar (N)", "Pixelar (X)", "Recortar (C)", "Agregar espacio (S)", "Borrar trazo (E)", "Cuentagotas (I)", "Fino", "Medio", "Grueso"];
         for (const name of names) {
           const tool = annotator.querySelector(`.tools button[title="${name}"]`);
           expect(tool?.getAttribute("aria-label"), name).toBe(name);

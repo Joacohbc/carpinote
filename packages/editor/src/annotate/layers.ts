@@ -110,10 +110,12 @@ export function originalFile(files: readonly AssociatedFile[] | null | undefined
 }
 
 /** Layer for a drag between two points, or null when it is too short to be intentional. */
-export function shapeFromDrag(type: string, from: Point, to: Point, { color, width }: { color: string; width: number }): ArrowLayer | RectLayer | null {
+export function shapeFromDrag(type: string, from: Point, to: Point, { color, width }: { color: string; width: number }): ArrowLayer | RectLayer | PenLayer | null {
   const [x1, y1, x2, y2] = [from.x, from.y, to.x, to.y].map(Math.round);
   if (Math.hypot(x2 - x1, y2 - y1) < Math.max(2, width)) return null;
   if (type === "arrow") return { type, x1, y1, x2, y2, color, width };
+  // A stroke of two points, which every version already draws and edits.
+  if (type === "line") return { type: "pen", points: [x1, y1, x2, y2], color, width };
   return { type: "rect", x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1), color, width };
 }
 

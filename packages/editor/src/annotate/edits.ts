@@ -123,7 +123,7 @@ export function blockSize({ w, h }: { w: number; h: number }, unit: number): num
   return Math.max(8, Math.round(unit * 8), Math.ceil(Math.min(w, h) / 3));
 }
 
-function pixelate(canvas: HTMLCanvasElement, { x, y, w, h, block }: PixelateEdit): HTMLCanvasElement {
+export function pixelate(canvas: HTMLCanvasElement, { x, y, w, h, block }: PixelateEdit): HTMLCanvasElement {
   const small = canvas.ownerDocument.createElement("canvas");
   small.width = Math.ceil(w / block);
   small.height = Math.ceil(h / block);

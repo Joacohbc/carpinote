@@ -364,13 +364,26 @@ export async function openVideoEditor(cdp, selector, deadline) {
   await waitFor(cdp, `document.querySelector(".video-editor video")?.readyState >= 2`, "video editor", deadline);
 }
 
-/** Moves the start (0) or the end (1) of the part to keep. */
-export async function moveVideoRange(cdp, index, seconds, deadline) {
+/** Moves the cursor of the timeline and presses one of the actions of the video editor there. */
+export async function editVideoAt(cdp, seconds, action, deadline) {
   await evaluate(cdp, `(() => {
-    const input = document.querySelectorAll('.video-editor input[type="range"]')[${index}];
-    input.value = "${seconds}";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  })()`, deadline, "choosing the part to keep");
+    const timeline = document.querySelector(".video-editor .timeline input");
+    timeline.value = "${seconds}";
+    timeline.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`, deadline, "moving the cursor of the timeline");
+  await waitFor(cdp, `(() => { const video = document.querySelector(".video-editor video"); return !video.seeking && video.readyState >= 2; })()`, "frame of the video", deadline);
+  await clickButton(cdp, ".video-editor", action, deadline);
+}
+
+/** Drags over the frame open in the annotator, in fractions of its size, and applies it. */
+export async function drawOnFrame(cdp, from, to, deadline) {
+  await waitFor(cdp, `document.querySelector(".annotator canvas")?.getBoundingClientRect().width > 0`, "frame to draw on", deadline);
+  const box = await evaluate(cdp, `(() => { const { x, y, width, height } = document.querySelector(".annotator canvas").getBoundingClientRect(); return { x, y, width, height }; })()`, deadline);
+  const send = (type, [x, y]) => cdp.send("Input.dispatchMouseEvent", { type, x: box.x + box.width * x, y: box.y + box.height * y, button: "left", buttons: 1, clickCount: 1 });
+  await send("mousePressed", from);
+  await send("mouseMoved", to);
+  await send("mouseReleased", to);
+  await clickButton(cdp, ".annotator", "^(?:Aplicar|Apply)$", deadline);
 }
 
 export async function pasteText(cdp, text, deadline) {

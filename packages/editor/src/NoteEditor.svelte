@@ -865,15 +865,16 @@
     editorRef?.focusRoot();
   }
 
+  const confirmDiscardVideo = (): Promise<boolean> => askConfirm({
+    kind: "discardVideo",
+    message: tr("¿Descartar los cambios del video?"),
+    action: tr("Descartar"),
+    cancel: tr("Seguir editando"),
+    danger: true,
+  });
+
   async function cancelVideo(): Promise<void> {
-    const discard = !annotationDirty || (await askConfirm({
-      kind: "discardVideo",
-      message: tr("¿Descartar los cambios del video?"),
-      action: tr("Descartar"),
-      cancel: tr("Seguir editando"),
-      danger: true,
-    }));
-    if (discard) closeVideo();
+    if (!annotationDirty || (await confirmDiscardVideo())) closeVideo();
   }
 
   /** The new video takes the place of the old one, which only undo and the history can bring back. */
@@ -1602,7 +1603,7 @@
   {/if}
 
   {#if videoSession}
-    <videoTools.VideoEditor source={videoSession.source} name={videoSession.item.name} duration={videoSession.duration} canCompress={videoSession.canCompress} t={tr} {shortcuts} busy={videoBusy} onDirty={setAnnotationDirty} onApply={applyVideo} onCancel={cancelVideo} />
+    <videoTools.VideoEditor source={videoSession.source} name={videoSession.item.name} duration={videoSession.duration} canCompress={videoSession.canCompress} t={tr} {shortcuts} busy={videoBusy} confirmDiscard={confirmDiscardVideo} onDirty={setAnnotationDirty} onApply={applyVideo} onCancel={cancelVideo} />
   {/if}
 
   <WarningsDialog

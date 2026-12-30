@@ -68,12 +68,17 @@
     t: Translate;
     shortcuts?: Shortcuts | null;
     busy?: boolean;
+    /** The tools on offer, or all of them. */
+    tools?: readonly AnnotateToolId[] | null;
+    label?: string;
+    /** The image is a frame of a video, so the note does not keep it as an original. */
+    isFrame?: boolean;
     onDirty?: (dirty: boolean) => void;
     onApply: (state: AnnotationState, dirty: boolean, discardOriginal: boolean) => void;
     onCancel: () => void;
   }
 
-  let { image, width, height, layers, edits = [], t, shortcuts = null, busy = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
+  let { image, width, height, layers, edits = [], t, shortcuts = null, busy = false, tools = null, label = t("Anotar imagen"), isFrame = false, onDirty = () => {}, onApply, onCancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
@@ -90,6 +95,7 @@
   // svelte-ignore state_referenced_locally
   const TOOL_LABELS = {
     arrow: t("Flecha"),
+    line: t("Línea"),
     rect: t("Rectángulo"),
     pen: t("Lápiz"),
     text: t("Texto"),
@@ -100,7 +106,8 @@
     erase: t("Borrar trazo"),
     pick: t("Cuentagotas"),
   };
-  const TOOLS = ANNOTATE_TOOLS.map((option) => ({ ...option, label: TOOL_LABELS[option.id] }));
+  // svelte-ignore state_referenced_locally
+  const TOOLS = ANNOTATE_TOOLS.filter(({ id }) => !tools || tools.includes(id)).map((option) => ({ ...option, label: TOOL_LABELS[option.id] }));
 
   function toolTitle(option: { id: AnnotateToolId; label: string }) {
     return activeShortcuts.title(option.label, `tool.${option.id}`);
@@ -133,13 +140,14 @@
   let stage = $state() as HTMLDivElement;
   let canvas = $state() as HTMLCanvasElement;
   let inks = $state<Ink[]>([]);
-  let tool = $state<AnnotateToolId>("arrow");
-  let previousTool: AnnotateToolId = "arrow";
+  let tool = $state<AnnotateToolId>(TOOLS[0].id);
+  let previousTool: AnnotateToolId = TOOLS[0].id;
   let color = $state("");
   let hexDraft = $state<string | null>(null);
   let stroke = $state(widths[1].value);
   let undoable = $state({ canUndo: false, canRedo: false, hasEdits: history.state.edits.length > 0, hasLayers: history.state.layers.length > 0 });
-  let hidesOriginal = $state(hidesContent(history.state.edits));
+  // svelte-ignore state_referenced_locally
+  let hidesOriginal = $state(!isFrame && hidesContent(history.state.edits));
   // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
   let draft = $state<TextDraft | null>(null);
   let input = $state<HTMLTextAreaElement>();
@@ -364,7 +372,7 @@
       hasEdits: history.state.edits.length > 0,
       hasLayers: history.state.layers.length > 0,
     };
-    hidesOriginal = hidesContent(history.state.edits);
+    hidesOriginal = !isFrame && hidesContent(history.state.edits);
     onDirty(history.dirty);
     if (history.state.edits === baseEdits) draw();
     else {
@@ -554,12 +562,13 @@
     if (!toolAction?.startsWith("tool.")) return;
     event.preventDefault();
     if (busy || drag || expansion || draft) return;
-    selectTool(toolAction.slice(5) as AnnotateToolId);
+    const id = toolAction.slice(5) as AnnotateToolId;
+    if (TOOLS.some((option) => option.id === id)) selectTool(id);
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="annotator" role="dialog" aria-modal="true" aria-label={t("Anotar imagen")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
+<div class="annotator" role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
   <div class="tools">
     {#each TOOLS as option (option.id)}
       <button class="tool" class:on={tool === option.id} aria-pressed={tool === option.id} title={toolTitle(option)} aria-label={toolTitle(option)} onclick={() => selectTool(option.id)}>

@@ -7,8 +7,9 @@ import { initCore } from "@/core.ts";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.ts";
 
+const compose = vi.hoisted(() => ({ createVideo: vi.fn(), drawMarks: vi.fn() }));
+vi.mock("@/video/compose.ts", () => compose);
 const convert = vi.hoisted(() => ({
-  convertVideo: vi.fn(),
   describeVideo: vi.fn(),
   VideoError: class extends Error {
     constructor(reason) {
@@ -33,7 +34,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   convert.describeVideo.mockReset().mockResolvedValue({ duration: 8, canCompress: true });
-  convert.convertVideo.mockReset().mockImplementation(async (_blob, _name, { range: { start } }) => ({ blob: new Blob([new Uint8Array(4)]), start }));
+  compose.createVideo.mockReset().mockImplementation(async (_blob, _name, { segments }) => ({ blob: new Blob([new Uint8Array(4)]), start: segments.find(({ removed }) => !removed).start }));
 });
 
 afterEach(() => {
@@ -53,6 +54,7 @@ async function waitFor(predicate, message) {
 }
 
 const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent.trim() === label || b.getAttribute("aria-label") === label);
+const piece = (start, end, removed = false) => ({ start, end, removed, marks: null });
 const chipOf = (target) => target.querySelector(".doc .nchip");
 
 async function insertVideo(name = "clip.mp4", options = {}) {
@@ -73,9 +75,10 @@ async function openEditor(options) {
   const note = await insertVideo("clip.mp4", options);
   button(note.subbar, "Editar video").click();
   const editor = await waitFor(() => note.target.querySelector(".video-editor"), "video editor");
-  const [start, end] = editor.querySelectorAll('input[type="range"]');
-  const move = (input, seconds) => { input.value = String(seconds); input.dispatchEvent(new Event("input", { bubbles: true })); flushSync(); };
-  return { ...note, editor, moveStart: (seconds) => move(start, seconds), moveEnd: (seconds) => move(end, seconds) };
+  const timeline = editor.querySelector('input[type="range"]');
+  const seek = (seconds) => { timeline.value = String(seconds); timeline.dispatchEvent(new Event("input", { bubbles: true })); flushSync(); };
+  const press = (label) => { button(editor, label).click(); flushSync(); };
+  return { ...note, editor, seek, press, moveStart: (seconds) => { seek(seconds); press("Empezar aquí"); }, moveEnd: (seconds) => { seek(seconds); press("Terminar aquí"); } };
 }
 
 async function createResult({ editor }) {
@@ -90,13 +93,45 @@ it("replaces the video in one undoable step and keeps it a video", async () => {
   note.moveStart(2);
   note.moveEnd(5);
   const replace = await createResult(note);
-  expect(convert.convertVideo.mock.calls[0][2]).toEqual({ range: { start: 2, end: 5 }, quality: "original" });
+  expect(compose.createVideo.mock.calls[0][2]).toEqual({ segments: [piece(0, 2, true), piece(2, 5), piece(5, 8, true)], crop: null, quality: "original" });
   expect(chipOf(note.target).dataset.staged).toBe(staged);
   replace.click();
   await waitFor(() => chipOf(note.target).dataset.staged !== staged, "new video");
   expect(chipOf(note.target).dataset).toMatchObject({ media: "video", asset: "clip.mp4", size: "4" });
   note.target.querySelector('button[title="Deshacer (Ctrl+Z)"]').click();
   await waitFor(() => chipOf(note.target).dataset.staged === staged, "original video");
+});
+
+it("cuts a piece out of the middle, and undoes and redoes each step", async () => {
+  const note = await openEditor();
+  const create = button(note.editor, "Crear video");
+  for (const seconds of [2, 5]) { note.seek(seconds); note.press("Cortar aquí"); }
+  // Cuts alone change nothing.
+  expect(create.disabled).toBe(true);
+  note.seek(3);
+  note.press("Quitar trozo");
+  expect(note.editor.textContent).toContain("Duración: 0:05.0");
+  expect(note.editor.querySelectorAll(".segment.removed")).toHaveLength(1);
+  note.press("Deshacer");
+  expect(create.disabled).toBe(true);
+  note.press("Rehacer");
+  await createResult(note);
+  expect(compose.createVideo.mock.calls[0][2].segments).toEqual([piece(0, 2), piece(2, 5, true), piece(5, 8)]);
+});
+
+it("works from the keyboard", async () => {
+  const note = await openEditor();
+  const key = (name, options) => { note.editor.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...options })); flushSync(); };
+  note.seek(4);
+  key("s");
+  expect(note.editor.querySelectorAll(".segment")).toHaveLength(2);
+  key("Delete");
+  expect(note.editor.querySelectorAll(".segment.removed")).toHaveLength(1);
+  expect(button(note.editor, "Recuperar trozo")).toBeDefined();
+  key("z", { ctrlKey: true });
+  expect(note.editor.querySelectorAll(".segment.removed")).toHaveLength(0);
+  key("ArrowLeft");
+  expect(note.editor.querySelector("output").textContent).toBe("0:03.9");
 });
 
 it("records the change as a version of that attachment", async () => {
@@ -109,7 +144,7 @@ it("records the change as a version of that attachment", async () => {
 });
 
 it("leaves the note as it was when the video cannot be created", async () => {
-  convert.convertVideo.mockRejectedValue(new Error("no codec"));
+  compose.createVideo.mockRejectedValue(new Error("no codec"));
   const note = await openEditor();
   const { staged } = chipOf(note.target).dataset;
   note.moveStart(2);
@@ -128,12 +163,12 @@ it("compresses the whole video and shows both sizes before replacing it", async 
   quality.dispatchEvent(new Event("change", { bubbles: true }));
   flushSync();
   await createResult(note);
-  expect(convert.convertVideo.mock.calls[0][2]).toEqual({ range: { start: 0, end: 8 }, quality: "low" });
+  expect(compose.createVideo.mock.calls[0][2]).toEqual({ segments: [piece(0, 8)], crop: null, quality: "low" });
   expect(note.editor.textContent).toContain("Antes: 1 KB · Ahora: 1 KB");
 });
 
 it("says that a video would not get smaller", async () => {
-  convert.convertVideo.mockRejectedValue(new convert.VideoError("notSmaller"));
+  compose.createVideo.mockRejectedValue(new convert.VideoError("notSmaller"));
   const note = await openEditor();
   note.moveStart(1);
   button(note.editor, "Crear video").click();
@@ -145,10 +180,13 @@ it("does not offer to compress where it is not possible", async () => {
   convert.describeVideo.mockResolvedValue({ duration: 8, canCompress: false });
   const note = await openEditor();
   expect(note.editor.querySelector("select")).toBeNull();
+  for (const label of ["Cortar aquí", "Quitar trozo", "Marcar", "Recortar imagen"]) expect(button(note.editor, label), label).toBeUndefined();
+  note.moveStart(2);
+  expect(button(note.editor, "Crear video").disabled).toBe(false);
 });
 
 it("says where the video starts when it could not cut at the chosen time", async () => {
-  convert.convertVideo.mockResolvedValue({ blob: new Blob(["x"]), start: 1 });
+  compose.createVideo.mockResolvedValue({ blob: new Blob(["x"]), start: 1 });
   const note = await openEditor();
   note.moveStart(2);
   await createResult(note);
@@ -157,7 +195,7 @@ it("says where the video starts when it could not cut at the chosen time", async
 
 it("cancels the work with Escape without leaving the editor", async () => {
   let signal;
-  convert.convertVideo.mockImplementation((_blob, _name, _range, options) => new Promise((_resolve, reject) => {
+  compose.createVideo.mockImplementation((_blob, _name, _range, options) => new Promise((_resolve, reject) => {
     signal = options.signal;
     signal.addEventListener("abort", () => reject(new Error("cancelled")));
   }));

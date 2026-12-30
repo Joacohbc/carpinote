@@ -52,9 +52,9 @@ export interface ConvertOptions {
   onProgress?: (progress: number) => void;
 }
 
-const openInput = (blob: Blob) => new Input({ source: new BlobSource(blob), formats: [MP4, QTFF, WEBM] });
+export const openInput = (blob: Blob) => new Input({ source: new BlobSource(blob), formats: [MP4, QTFF, WEBM] });
 
-function outputFormat(name: string) {
+export function outputFormat(name: string) {
   const extension = extensionOf(name);
   if (extension === "webm") return new WebMOutputFormat();
   return extension === "mov" ? new MovOutputFormat() : new Mp4OutputFormat();
@@ -66,22 +66,27 @@ async function firstVideoTrack(input: Input): Promise<InputVideoTrack> {
   return track;
 }
 
+interface Size {
+  width: number;
+  height: number;
+}
+
 /** Codec to write the image of the video again, or null when this engine cannot do it. */
-async function codecFor(track: InputVideoTrack, name: string): Promise<VideoCodec | null> {
+async function codecFor(track: InputVideoTrack, name: string, size: Size | null = null): Promise<VideoCodec | null> {
   const [source, width, height, canDecode] = await Promise.all([track.getCodec(), track.getCodedWidth(), track.getCodedHeight(), track.canDecode()]);
   if (!canDecode) return null;
   const mp4: VideoCodec[] = ["avc", "hevc", "vp9", "av1"];
   // WebKitGTK ignores the bitrate of VP9 and leaves a blurry image, so WebM prefers VP8.
   const candidates: VideoCodec[] = extensionOf(name) === "webm" ? ["vp8", "vp9", "av1"] : [...(source ? [source] : []), ...mp4.filter((codec) => codec !== source)];
-  return getFirstEncodableVideoCodec(candidates, { width, height });
+  return getFirstEncodableVideoCodec(candidates, size ?? { width, height });
 }
 
 /**
- * A fraction of the bitrate of the source, or all of it to keep the quality. The size of the image never
- * changes: WebKitGTK writes videos that nothing can play when it has to resize them.
+ * A fraction of the bitrate of the source, or all of it to keep the quality. The image is never scaled:
+ * WebKitGTK writes videos that nothing can play when it has to resize them. `size` is only for a cropped one.
  */
-async function encodingOf(track: InputVideoTrack, name: string, quality: VideoQuality): Promise<{ codec: VideoCodec; quality: Quality } | null> {
-  const codec = await codecFor(track, name);
+export async function encodingOf(track: InputVideoTrack, name: string, quality: VideoQuality, size: Size | null = null): Promise<{ codec: VideoCodec; quality: Quality } | null> {
+  const codec = await codecFor(track, name, size);
   if (!codec) return null;
   const { averageBitrate } = await track.computePacketStats();
   return { codec, quality: new Quality({ bitrate: Math.max(MIN_BITRATE, Math.round(averageBitrate * QUALITY_FACTORS[quality])) }) };
@@ -110,13 +115,18 @@ async function run(blob: Blob, name: string, options: Pick<ConversionOptions, "t
   }
 }
 
+interface VideoCheck {
+  tracks: number;
+  isEncoded?: boolean;
+  isTrimmed?: boolean;
+}
+
 /** Some engines produce files that they cannot play, so an encoded result must also decode. */
-async function check(source: Blob, result: Blob, seconds: number, { isEncoded = false, isTrimmed = false } = {}): Promise<void> {
-  const before = openInput(source);
+export async function checkVideo(result: Blob, seconds: number, { tracks: expected, isEncoded = false, isTrimmed = false }: VideoCheck): Promise<void> {
   const after = openInput(result);
   try {
-    const [sourceTracks, tracks, duration] = await Promise.all([before.getTracks(), after.getTracks(), after.computeDuration()]);
-    if (tracks.length !== sourceTracks.length || Math.abs(duration - seconds) > DURATION_TOLERANCE_SECONDS) throw new VideoError("invalid");
+    const [tracks, duration] = await Promise.all([after.getTracks(), after.computeDuration()]);
+    if (tracks.length !== expected || Math.abs(duration - seconds) > DURATION_TOLERANCE_SECONDS) throw new VideoError("invalid");
     if (isTrimmed) {
       const starts = await Promise.all(tracks.map((track) => track.getFirstTimestamp()));
       // Players skip what comes before zero, but it would still be in the file.
@@ -130,9 +140,22 @@ async function check(source: Blob, result: Blob, seconds: number, { isEncoded = 
   } catch (cause) {
     throw cause instanceof VideoError ? cause : new VideoError("invalid");
   } finally {
-    before.dispose();
     after.dispose();
   }
+}
+
+async function countTracks(blob: Blob): Promise<number> {
+  const input = openInput(blob);
+  try {
+    return (await input.getTracks()).length;
+  } finally {
+    input.dispose();
+  }
+}
+
+/** Whether a compressed video saves enough over the same `share` of its source. */
+export function isWorthIt(source: Blob, result: Blob, share: number, quality: VideoQuality): boolean {
+  return quality === "original" || result.size <= source.size * share * (1 - MIN_SAVING);
 }
 
 export interface VideoDescription {
@@ -206,10 +229,9 @@ export async function convertVideo(blob: Blob, name: string, request: VideoReque
     ...(encoding ? { video: { ...encoding, forceTranscode: true } } : {}),
   }, options);
   options.signal?.throwIfAborted();
-  await check(blob, result, range.end - start, { isEncoded: Boolean(encoding), isTrimmed: true });
+  await checkVideo(result, range.end - start, { tracks: await countTracks(blob), isEncoded: Boolean(encoding), isTrimmed: true });
   options.signal?.throwIfAborted();
-  const sizeOfPart = blob.size * ((range.end - start) / duration);
-  if (quality !== "original" && result.size > sizeOfPart * (1 - MIN_SAVING)) throw new VideoError("notSmaller");
+  if (!isWorthIt(blob, result, (range.end - start) / duration, quality)) throw new VideoError("notSmaller");
   return { blob: result, start: isAtKeyFrame ? range.start : start };
 }
 
@@ -217,6 +239,6 @@ export async function convertVideo(blob: Blob, name: string, request: VideoReque
 export async function seekableVideo(blob: Blob, name: string): Promise<Blob> {
   const { duration } = await describeVideo(blob, name);
   const result = await run(blob, name, { copy: { mode: "forced", shiftTolerance: Infinity } }, {});
-  await check(blob, result, duration);
+  await checkVideo(result, duration, { tracks: await countTracks(blob) });
   return result;
 }

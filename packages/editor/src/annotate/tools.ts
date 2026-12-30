@@ -1,5 +1,6 @@
 export const ANNOTATE_TOOLS = [
   { id: "arrow", key: "a", icon: "arrow" },
+  { id: "line", key: "l", icon: "line" },
   { id: "rect", key: "r", icon: "square" },
   { id: "pen", key: "p", icon: "pencil" },
   { id: "text", key: "t", icon: "type" },

@@ -101,6 +101,7 @@
       case "indent": return t("Sangría");
       case "outdent": return t("Quitar sangría");
       case "tool.arrow": return t("Flecha");
+      case "tool.line": return t("Línea");
       case "tool.rect": return t("Rectángulo");
       case "tool.pen": return t("Lápiz");
       case "tool.text": return t("Texto");

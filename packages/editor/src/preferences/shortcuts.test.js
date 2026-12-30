@@ -122,7 +122,7 @@ describe("remapped shortcuts", () => {
     expect(checkBinding("bold", "F6", {})).toEqual({ ok: true });
     expect(checkBinding("bold", "Mod+B", {})).toEqual({ ok: true });
     expect(checkBinding("bold", "Mod+J", {})).toEqual({ ok: true });
-    expect(checkBinding("tool.pen", "L", {})).toEqual({ ok: true });
+    expect(checkBinding("tool.pen", "K", {})).toEqual({ ok: true });
     expect(checkBinding("tool.pen", "A", {})).toEqual({ ok: false, reason: "taken", by: "tool.arrow" });
     expect(checkBinding("tool.pen", "Mod+L", {})).toMatchObject({ ok: false, reason: "single" });
   });
