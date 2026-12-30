@@ -127,6 +127,33 @@ export function nextNumber(layers: readonly Layer[]): number {
 
 const roundToTenth = (value: number): number => Math.round(value * 10) / 10;
 
+/** What the pointer has drawn so far: `points` are those of a pen stroke. */
+export interface Stroke {
+  from: Point;
+  to: Point;
+  points: number[];
+}
+
+const RADIUS_PER_WIDTH = 4;
+
+/** Layer that a stroke leaves, or null when it is too short. `n` is only for the numbered points. */
+export function layerFromStroke(tool: string, { from, to, points }: Stroke, { color, width, n }: { color: string; width: number; n: number }): Layer | null {
+  if (tool === "number") return { type: "number", x: Math.round(to.x), y: Math.round(to.y), n, radius: width * RADIUS_PER_WIDTH, color };
+  if (tool === "pen") return { type: "pen", points, color, width };
+  return shapeFromDrag(tool, from, to, { color, width });
+}
+
+const TEXT_SIZE_PER_WIDTH = 6;
+
+/** An empty text whose first line is centered on the point. */
+export function textAt({ x, y }: Point, { color, width }: { color: string; width: number }): TextLayer {
+  const size = width * TEXT_SIZE_PER_WIDTH;
+  return { type: "text", x: Math.round(x), y: Math.round(y - size / 2), size, color, text: "" };
+}
+
+/** Thickness of one step in an image of this size. */
+export const strokeUnit = ({ width, height }: { width: number; height: number }): number => Math.max(1, Math.max(width, height) / 400);
+
 /** Adds a point to a pen stroke in place unless it is closer than `spacing` to the last one. */
 export function extendStroke(points: number[], { x, y }: Point, spacing: number): void {
   if (points.length && Math.hypot(x - (points.at(-2) as number), y - (points.at(-1) as number)) < spacing) return;

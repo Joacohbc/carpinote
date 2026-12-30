@@ -99,15 +99,10 @@ export function changesVideo({ segments, marks, crop, quality }: VideoEdit): boo
   return Boolean(crop) || quality !== "original" || marks.length > 0 || segments.some(({ removed }) => removed);
 }
 
-/** Area left by the crops made one over another, with the even sides that video needs, or null without any. */
-export function cropOf(edits: readonly ImageEdit[]): Area | null {
-  const crops = edits.filter((edit) => edit.type === "crop");
-  if (!crops.length) return null;
-  const area = crops.reduce((outer, { x, y, w, h }) => ({ x: outer.x + x, y: outer.y + y, w, h }), { x: 0, y: 0, w: 0, h: 0 });
-  return { ...area, w: area.w - (area.w % 2), h: area.h - (area.h % 2) };
-}
+/** Video needs even sides. */
+export const evenArea = ({ x, y, w, h }: Area): Area => ({ x, y, w: w - (w % 2), h: h - (h % 2) });
 
-export const isUsableCrop = (area: Area | null): boolean => !area || Math.min(area.w, area.h) >= MIN_CROP_SIDE;
+export const isUsableCrop = (area: Area): boolean => Math.min(area.w, area.h) >= MIN_CROP_SIDE;
 
 export const marksAt = (marks: readonly Mark[], time: number): Mark[] => marks.filter(({ start, end }) => time >= start && time < end);
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { changesVideo, cropOf, isUsableCrop, keepOneSide, keptParts, lanesOf, marksAt, newMarkRange, nextKept, secondsOf, segmentAt, shiftedMark, splitAt, toggleRemoved, untouched } from "@/video/timeline.ts";
+import { changesVideo, evenArea, isUsableCrop, keepOneSide, keptParts, lanesOf, marksAt, newMarkRange, nextKept, secondsOf, segmentAt, shiftedMark, splitAt, toggleRemoved, untouched } from "@/video/timeline.ts";
 
 const piece = (start, end, removed = false) => ({ start, end, removed });
 const mark = (id, start, end) => ({ id, start, end, layers: [], edits: [] });
@@ -74,8 +74,7 @@ it("knows when there is something to create", () => {
   }
 });
 
-it("adds up the crops and leaves even sides", () => {
-  expect(cropOf([])).toBeNull();
-  expect(cropOf([{ type: "crop", x: 10, y: 20, w: 301, h: 200 }, { type: "crop", x: 5, y: 5, w: 101, h: 99 }])).toEqual({ x: 15, y: 25, w: 100, h: 98 });
-  expect([null, { x: 0, y: 0, w: 32, h: 32 }, { x: 0, y: 0, w: 30, h: 200 }].map(isUsableCrop)).toEqual([true, true, false]);
+it("crops to the even sides that video needs, and not to a tiny area", () => {
+  expect(evenArea({ x: 3, y: 4, w: 101, h: 60 })).toEqual({ x: 3, y: 4, w: 100, h: 60 });
+  expect([32, 30].map((w) => isUsableCrop({ x: 0, y: 0, w, h: 200 }))).toEqual([true, false]);
 });

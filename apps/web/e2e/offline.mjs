@@ -16,11 +16,12 @@ import {
   convertChip,
   drainCspViolations,
   drawEllipse,
-  drawOnFrame,
+  drawOnVideo,
   drawRectangle,
   dropBytes,
   dropFile,
   editVideoAt,
+  seekVideo,
   evaluate,
   getChips,
   installPageHooks,
@@ -586,12 +587,12 @@ async function runCase({ name, mode, executable, deadline }) {
       await openVideoEditor(cdp, '.nchip[data-asset="clip.mp4"]', deadline);
       for (const seconds of [1, 2]) await editVideoAt(cdp, seconds, "^(?:Divide|Splits)", deadline);
       await editVideoAt(cdp, 1.5, "^(?:Quita del|Removes the piece)", deadline);
-      await editVideoAt(cdp, 0.5, "^(?:Dibuja|Draws)", deadline);
-      await drawOnFrame(cdp, [0.1, 0.5], [0.7, 0.5], deadline);
+      await seekVideo(cdp, 0.5, deadline);
+      await drawOnVideo(cdp, "^(?:Flecha|Arrow)", [0.1, 0.5], [0.7, 0.5], deadline);
       // A new mark lasts three seconds, as much as the video.
       await editVideoAt(cdp, 1, "^(?:Desaparece aquí|Disappears here)$", deadline);
-      await editVideoAt(cdp, 0.5, "^(?:Deja solo|Keeps only)", deadline);
-      await drawOnFrame(cdp, [0, 0], [0.75, 0.75], deadline);
+      await seekVideo(cdp, 0.5, deadline);
+      await drawOnVideo(cdp, "^(?:Recortar|Crop)", [0, 0], [0.75, 0.75], deadline);
       await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);
       await waitFor(cdp, `/Antes:|Before:/.test(document.querySelector(".video-editor .panel").textContent) && ${result}.readyState >= 2`, "edited video that plays", deadline);
       const { width, height, seconds, marked } = await evaluate(cdp, `(async () => {

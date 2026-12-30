@@ -9,9 +9,6 @@ import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.ts";
 
 const compose = vi.hoisted(() => ({ createVideo: vi.fn(), drawMark: vi.fn() }));
 vi.mock("@/video/compose.ts", () => compose);
-/** Happy DOM has no canvas to draw on, so the tests apply the drawing themselves. */
-const annotator = vi.hoisted(() => ({ props: null }));
-vi.mock("@/annotate/Annotator.svelte", () => ({ default: (_anchor, props) => { annotator.props = props; } }));
 const convert = vi.hoisted(() => ({
   describeVideo: vi.fn(),
   VideoError: class extends Error {
@@ -122,24 +119,91 @@ it("cuts a piece out of the middle, and undoes and redoes each step", async () =
   expect(compose.createVideo.mock.calls[0][2].segments).toEqual([piece(0, 2), piece(2, 5, true), piece(5, 8)]);
 });
 
-async function addMark(note, seconds) {
+const IMAGE = { width: 640, height: 480 };
+
+/** Without a layout the image is centered on the corner, at its own size. */
+function pointer(canvas, type, [x, y]) {
+  canvas.setPointerCapture = () => {};
+  canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x - IMAGE.width / 2, clientY: y - IMAGE.height / 2 }));
+}
+
+function draw(note, tool, from, to) {
   const video = note.editor.querySelector("video");
-  for (const [name, value] of [["videoWidth", 640], ["videoHeight", 480], ["readyState", 4], ["seeking", false]]) Object.defineProperty(video, name, { value, configurable: true });
-  annotator.props = null;
-  note.seek(seconds);
-  note.press("Marcar");
-  const { onApply, tools } = await waitFor(() => annotator.props, "annotator");
-  expect(tools).toContain("line");
-  onApply({ layers: [{ type: "pen" }], edits: [] }, true);
+  if (!video.videoWidth) {
+    for (const [name, value] of [["videoWidth", IMAGE.width], ["videoHeight", IMAGE.height]]) Object.defineProperty(video, name, { value });
+    video.dispatchEvent(new Event("loadeddata"));
+    flushSync();
+  }
+  [...note.editor.querySelectorAll(".tool")].find(({ title }) => title.startsWith(tool)).click();
+  flushSync();
+  const canvas = note.editor.querySelector(".overlay");
+  for (const [type, point] of [["pointerdown", from], ["pointermove", to], ["pointerup", to]]) pointer(canvas, type, point);
   flushSync();
 }
 
+const bars = (note) => [...note.editor.querySelectorAll(".mark .body")].map((bar) => bar.getAttribute("aria-label"));
+
+it("draws on the video itself, each thing with its own time", async () => {
+  const note = await openEditor();
+  note.seek(2);
+  draw(note, "Flecha", [10, 20], [110, 120]);
+  draw(note, "Pixelar", [10, 20], [110, 120]);
+  // The strokes that follow each other are one drawing.
+  draw(note, "Lápiz", [10, 20], [110, 120]);
+  draw(note, "Lápiz", [50, 20], [90, 120]);
+  draw(note, "Numerar", [50, 20], [50, 20]);
+  expect(bars(note)).toHaveLength(4);
+  await createResult(note);
+  const { marks } = compose.createVideo.mock.calls[0][2];
+  expect(marks.map(({ layers, edits }) => [...layers, ...edits].map(({ type }) => type))).toEqual([["arrow"], ["pixelate"], ["pen", "pen"], ["number"]]);
+  expect(marks[0]).toMatchObject({ start: 2, end: 5, layers: [{ x1: 10, y1: 20, x2: 110, y2: 120, width: 3 }] });
+});
+
+it("types on the video, and an empty text leaves nothing", async () => {
+  const note = await openEditor();
+  const type = (text) => {
+    draw(note, "Texto", [100, 100], [100, 100]);
+    const input = note.editor.querySelector("textarea");
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    flushSync();
+    expect(note.editor.querySelector("textarea")).toBeNull();
+  };
+  type("");
+  expect(bars(note)).toEqual([]);
+  type("Hola");
+  await createResult(note);
+  expect(compose.createVideo.mock.calls[0][2].marks).toMatchObject([{ layers: [{ type: "text", text: "Hola" }] }]);
+});
+
+it("plays with a click that draws nothing", async () => {
+  const note = await openEditor();
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  draw(note, "Flecha", [100, 100], [100, 100]);
+  expect(play).toHaveBeenCalledTimes(1);
+  draw(note, "Flecha", [100, 100], [200, 100]);
+  expect(play).toHaveBeenCalledTimes(1);
+  play.mockRestore();
+});
+
+it("crops by dragging, and removes the crop", async () => {
+  const note = await openEditor();
+  draw(note, "Recortar", [0, 0], [10, 10]);
+  expect(note.editor.querySelector('[role="alert"]').textContent).toContain("demasiado pequeña");
+  draw(note, "Recortar", [0, 0], [301, 200]);
+  expect(button(note.editor, "Crear video").disabled).toBe(false);
+  note.press("Quitar recorte");
+  expect(button(note.editor, "Crear video").disabled).toBe(true);
+  note.press("Deshacer");
+  await createResult(note);
+  expect(compose.createVideo.mock.calls[0][2].crop).toEqual({ x: 0, y: 0, w: 300, h: 200 });
+});
+
 it("gives each mark its own time, which its bar changes", async () => {
   const note = await openEditor();
-  await addMark(note, 2);
-  await addMark(note, 3);
-  const bars = () => [...note.editor.querySelectorAll(".mark .body")].map((bar) => bar.getAttribute("aria-label"));
-  expect(bars()).toEqual(["Marca 1: de 0:02.0 a 0:05.0", "Marca 2: de 0:03.0 a 0:06.0"]);
+  for (const seconds of [2, 3]) { note.seek(seconds); draw(note, "Línea", [10, 20], [110, 120]); }
+  expect(bars(note)).toEqual(["Marca 1: de 0:02.0 a 0:05.0", "Marca 2: de 0:03.0 a 0:06.0"]);
   const [first] = note.editor.querySelectorAll(".mark");
   const [start, end] = first.querySelectorAll(".edge");
   // The width of the timeline is 800 pixels for 8 seconds.
@@ -151,20 +215,20 @@ it("gives each mark its own time, which its bar changes", async () => {
   };
   drag(start, -100);
   drag(end, 200);
-  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:07.0");
+  expect(bars(note)[0]).toBe("Marca 1: de 0:01.0 a 0:07.0");
   drag(first.querySelector(".body"), 50);
-  expect(bars()[0]).toBe("Marca 1: de 0:01.5 a 0:07.5");
+  expect(bars(note)[0]).toBe("Marca 1: de 0:01.5 a 0:07.5");
   // Each drag is one step.
   note.press("Deshacer");
-  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:07.0");
+  expect(bars(note)[0]).toBe("Marca 1: de 0:01.0 a 0:07.0");
   end.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
   flushSync();
-  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:06.9");
+  expect(bars(note)[0]).toBe("Marca 1: de 0:01.0 a 0:06.9");
   note.seek(4);
   note.press("Desaparece aquí");
-  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:04.0");
+  expect(bars(note)[0]).toBe("Marca 1: de 0:01.0 a 0:04.0");
   note.press("Quitar marca");
-  expect(bars()).toEqual(["Marca 1: de 0:03.0 a 0:06.0"]);
+  expect(bars(note)).toEqual(["Marca 1: de 0:03.0 a 0:06.0"]);
   await createResult(note);
   expect(compose.createVideo.mock.calls[0][2].marks).toMatchObject([{ start: 3, end: 6, layers: [{ type: "pen" }] }]);
 });
@@ -180,6 +244,8 @@ it("works from the keyboard", async () => {
   expect(button(note.editor, "Recuperar trozo")).toBeDefined();
   key("z", { ctrlKey: true });
   expect(note.editor.querySelectorAll(".segment.removed")).toHaveLength(0);
+  key("t");
+  expect(note.editor.querySelector('.tool[aria-pressed="true"]').title).toBe("Texto (T)");
   key("ArrowLeft");
   expect(note.editor.querySelector("output").textContent).toBe("0:03.9");
 });
@@ -230,7 +296,8 @@ it("does not offer to compress where it is not possible", async () => {
   convert.describeVideo.mockResolvedValue({ duration: 8, canCompress: false });
   const note = await openEditor();
   expect(note.editor.querySelector("select")).toBeNull();
-  for (const label of ["Cortar aquí", "Quitar trozo", "Marcar", "Recortar imagen"]) expect(button(note.editor, label), label).toBeUndefined();
+  for (const label of ["Cortar aquí", "Quitar trozo"]) expect(button(note.editor, label), label).toBeUndefined();
+  expect(note.editor.querySelector(".tool")).toBeNull();
   note.moveStart(2);
   expect(button(note.editor, "Crear video").disabled).toBe(false);
 });
