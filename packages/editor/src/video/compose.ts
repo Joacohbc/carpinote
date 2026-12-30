@@ -1,12 +1,15 @@
 // Creates the edited video: joins the segments that stay, draws their marks and crops the image.
-import { EncodedAudioPacketSource, EncodedPacketSink, Output, BufferTarget, VideoSample, VideoSampleSink, VideoSampleSource } from "mediabunny";
+import { BufferTarget, EncodedAudioPacketSource, EncodedPacketSink, Output, PCM_AUDIO_CODECS, VideoSample, VideoSampleSink, VideoSampleSource } from "mediabunny";
 import type { InputAudioTrack, InputVideoTrack } from "mediabunny";
 import { mimeFor } from "@/assets/media.ts";
 import { pixelate } from "@/annotate/edits.ts";
 import { drawLayers } from "@/annotate/layers.ts";
-import { VideoError, checkVideo, convertVideo, encodingOf, isWorthIt, openInput, outputFormat } from "@/video/convert.ts";
+import { VideoError, checkVideo, convertVideo, encodingOf, isWorthIt, openInput, outputFormat, reading } from "@/video/convert.ts";
+import { belongsTo, cutSamples, frameTiming, imageEnd, placed } from "@/video/joints.ts";
 import { keptParts, secondsOf } from "@/video/timeline.ts";
 import type { ConvertOptions, ConvertedVideo } from "@/video/convert.ts";
+import type { Placed, Timing } from "@/video/joints.ts";
+import type { TimeRange } from "@/video/source.ts";
 import type { Area, Marks, Segment, VideoEdit } from "@/video/timeline.ts";
 
 const canvasOf = (width: number, height: number): HTMLCanvasElement => Object.assign(document.createElement("canvas"), { width, height });
@@ -20,41 +23,40 @@ export function drawMarks(canvas: HTMLCanvasElement, { layers, edits }: Marks): 
   drawLayers(context, layers);
 }
 
+// H.264 needs even sides.
+const even = (size: number): number => size - (size % 2);
+const evenly = async (size: Promise<number>): Promise<number> => even(await size);
+
 /** Paints each frame with the size that it has on screen. */
 function framePainter(width: number, height: number, crop: Area | null) {
   const whole = canvasOf(width, height);
   const cropped = crop && canvasOf(crop.w, crop.h);
-  return (sample: VideoSample, marks: Marks | null, timing: { timestamp: number; duration: number }): VideoSample => {
-    sample.draw(whole.getContext("2d") as CanvasRenderingContext2D, 0, 0, width, height);
+  return (sample: VideoSample, marks: Marks | null, timing: Timing): VideoSample => {
+    const context = whole.getContext("2d") as CanvasRenderingContext2D;
+    context.clearRect(0, 0, width, height);
+    // A recorded window can change its size, so each frame fits in the first one.
+    sample.drawWithFit(context, { fit: "contain" });
     if (marks) drawMarks(whole, marks);
-    if (crop && cropped) (cropped.getContext("2d") as CanvasRenderingContext2D).drawImage(whole, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+    if (crop && cropped) {
+      const context = cropped.getContext("2d") as CanvasRenderingContext2D;
+      context.clearRect(0, 0, crop.w, crop.h);
+      context.drawImage(whole, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+    }
     return new VideoSample(cropped ?? whole, timing);
   };
 }
 
-type Placed = Segment & { offset: number };
-
-/** Each part with the time where it goes in the new video. */
-function placed(parts: readonly Segment[]): Placed[] {
-  let offset = 0;
-  return parts.map((part) => {
-    const result = { ...part, offset };
-    offset += part.end - part.start;
-    return result;
-  });
-}
-
 type Paint = ReturnType<typeof framePainter> | null;
 
-async function writeImage(track: InputVideoTrack, source: VideoSampleSource, parts: readonly Placed[], paint: Paint, { signal, onProgress }: ConvertOptions, seconds: number): Promise<void> {
+async function writeImage(track: InputVideoTrack, source: VideoSampleSource, parts: readonly Placed<Segment>[], paint: Paint, { signal, onProgress }: ConvertOptions, seconds: number): Promise<void> {
   const sink = new VideoSampleSink(track);
-  for (const { start, end, offset, marks } of parts) {
-    for await (const sample of sink.samples(start, end)) {
+  for (const part of parts) {
+    const until = await imageEndOf(track, part);
+    for await (const sample of sink.samples(part.start, until)) {
       try {
         signal?.throwIfAborted();
-        const from = Math.max(start, sample.timestamp);
-        const timing = { timestamp: offset + from - start, duration: Math.max(0, Math.min(end, sample.timestamp + sample.duration) - from) };
-        const frame = paint ? paint(sample, marks, timing) : sample;
+        const timing = frameTiming(part, sample, until);
+        const frame = paint ? paint(sample, part.marks, timing) : sample;
         if (frame === sample) {
           sample.setTimestamp(timing.timestamp);
           sample.setDuration(timing.duration);
@@ -73,22 +75,28 @@ async function writeImage(track: InputVideoTrack, source: VideoSampleSource, par
   source.close();
 }
 
+const imageEndOf = async (track: InputVideoTrack, range: TimeRange): Promise<number> => imageEnd(range, await new EncodedPacketSink(track).getPacket(range.end - 1e-4));
+
 /** The sound is copied, because not every engine can write the one of an MP4. */
-async function* soundOf(track: InputAudioTrack, parts: readonly Placed[]) {
+async function* soundOf(track: InputAudioTrack, codec: string, parts: readonly Placed<Segment>[]) {
   const sink = new EncodedPacketSink(track);
-  for (const { start, end, offset } of parts) {
-    const first = await sink.getPacket(start) ?? await sink.getFirstPacket();
+  const isUncompressed = (PCM_AUDIO_CODECS as readonly string[]).includes(codec);
+  const sampleRate = await track.getSampleRate();
+  for (const part of parts) {
+    const first = await sink.getPacket(part.start) ?? await sink.getFirstPacket();
     if (!first) return;
     for await (const packet of sink.packets(first)) {
-      // Each packet goes with the part that has most of it, so none is repeated or lost.
-      const middle = packet.timestamp + packet.duration / 2;
-      if (middle >= end) break;
-      if (middle >= start) yield packet.clone({ timestamp: Math.max(0, offset + packet.timestamp - start) });
+      if (packet.timestamp >= part.end) break;
+      const place = (time: number) => Math.max(0, part.offset + time - part.start);
+      if (isUncompressed) {
+        const cut = cutSamples(part, packet, packet.data.length, sampleRate);
+        if (cut) yield packet.clone({ data: packet.data.slice(cut.from, cut.to), timestamp: place(cut.timestamp), duration: cut.duration });
+      } else if (belongsTo(part, packet)) yield packet.clone({ timestamp: place(packet.timestamp) });
     }
   }
 }
 
-async function joinParts(blob: Blob, name: string, { segments, crop, quality }: VideoEdit, options: ConvertOptions): Promise<Blob> {
+async function joinParts(blob: Blob, name: string, { segments, crop: wanted, quality }: VideoEdit, options: ConvertOptions): Promise<Blob> {
   const input = openInput(blob);
   const target = new BufferTarget();
   const output = new Output({ format: outputFormat(name), target });
@@ -97,20 +105,20 @@ async function joinParts(blob: Blob, name: string, { segments, crop, quality }: 
     // A second image would silently disappear.
     if (images.length !== 1) throw new VideoError("unsupported");
     const [track] = images;
-    const [width, height, rotation, flip] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight(), track.getRotation(), track.getFlip()]);
+    const [width, height, rotation, flip] = await Promise.all([evenly(track.getDisplayWidth()), evenly(track.getDisplayHeight()), track.getRotation(), track.getFlip()]);
+    const crop = wanted && { ...wanted, w: even(Math.min(wanted.w, width - wanted.x)), h: even(Math.min(wanted.h, height - wanted.y)) };
     const encoding = await encodingOf(track, name, quality, crop && { width: crop.w, height: crop.h });
     if (!encoding) throw new VideoError("unsupported");
     const parts = placed(keptParts(segments));
     const isPainted = Boolean(crop) || rotation !== 0 || flip || parts.some(({ marks }) => marks);
-    // H.264 needs even sides.
-    const paint = isPainted ? framePainter(width - (width % 2), height - (height % 2), crop) : null;
-    const image = new VideoSampleSource(encoding);
+    const paint = isPainted ? framePainter(width, height, crop) : null;
+    const image = new VideoSampleSource({ ...encoding, sizeChangeBehavior: "contain" });
     output.addVideoTrack(image);
     const audible: (() => Promise<void>)[] = [];
     for (const sound of sounds) {
       const [codec, decoderConfig] = await Promise.all([sound.getCodec(), sound.getDecoderConfig()]);
       if (!codec || !decoderConfig) throw new VideoError("unsupported");
-      const packets = soundOf(sound, parts);
+      const packets = soundOf(sound, codec, parts);
       const first = await packets.next();
       // The parts that stay can be all after the end of the sound.
       if (first.done) continue;
@@ -145,7 +153,10 @@ async function joinParts(blob: Blob, name: string, { segments, crop, quality }: 
 export async function createVideo(blob: Blob, name: string, edit: VideoEdit, options: ConvertOptions = {}): Promise<ConvertedVideo> {
   const parts = keptParts(edit.segments);
   const [{ start, end, marks }] = parts;
-  if (parts.length === 1 && !marks && !edit.crop) return convertVideo(blob, name, { range: { start, end }, quality: edit.quality }, options);
+  if (parts.length === 1 && !marks && !edit.crop) {
+    const range = { start, end: await reading(blob, (track) => imageEndOf(track, { start, end }), options.signal) };
+    return convertVideo(blob, name, { range, quality: edit.quality }, options);
+  }
   const result = await joinParts(blob, name, edit, options);
   options.signal?.throwIfAborted();
   const isOnlyCut = !edit.crop && parts.every((part) => !part.marks);

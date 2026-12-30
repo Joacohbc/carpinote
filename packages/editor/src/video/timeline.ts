@@ -54,7 +54,7 @@ export function toggleRemoved(segments: readonly Segment[], index: number): read
   return isOnlyOne ? segments : segments.with(index, { ...segment, removed: !segment.removed });
 }
 
-/** Removes everything before or after `time`, and keeps the segment that touches it. */
+/** Removes everything before or after `time`, and keeps what touches it. */
 export function keepOneSide(segments: readonly Segment[], time: number, side: "before" | "after"): readonly Segment[] {
   const cut = splitAt(segments, time);
   const edges = cut.slice(1).map(({ start }) => start);
@@ -62,8 +62,13 @@ export function keepOneSide(segments: readonly Segment[], time: number, side: "b
   const edge = edges.find((at) => Math.abs(at - time) < MIN_SECONDS);
   if (edge === undefined) return segments;
   const isKept = ({ start, end }: Segment) => (side === "after" ? start >= edge : end <= edge);
-  const touches = ({ start, end }: Segment) => (side === "after" ? start === edge : end === edge);
-  return cut.map((segment) => ({ ...segment, removed: !isKept(segment) || (segment.removed && !touches(segment)) }));
+  // What was removed next to the edge comes back, so moving it outwards leaves no hole behind.
+  const kept = cut.filter(isKept);
+  const nearest = side === "after" ? kept.findIndex(({ removed }) => !removed) : kept.length - 1 - kept.findLastIndex(({ removed }) => !removed);
+  const hasKept = kept.some(({ removed }) => !removed);
+  const restored = new Set(!hasKept ? kept : side === "after" ? kept.slice(0, nearest) : kept.slice(kept.length - nearest));
+  const next = cut.map((segment) => ({ ...segment, removed: !isKept(segment) || (segment.removed && !restored.has(segment)) }));
+  return next.length === segments.length && next.every(({ removed }, i) => removed === segments[i].removed) ? segments : next;
 }
 
 /** What stays, in order, joining the neighbors that no cut or mark separates. */

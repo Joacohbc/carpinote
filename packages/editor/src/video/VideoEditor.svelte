@@ -67,6 +67,7 @@
   let undoable = $state({ canUndo: false, canRedo: false });
   let drawing = $state.raw<Drawing | null>(null);
   let isDrawn = false;
+  let isOpening = false;
   let result = $state.raw<Result | null>(null);
   let progress = $state<number | null>(null);
   let error = $state("");
@@ -85,6 +86,8 @@
   const segment = $derived(edit.segments[index]);
   const canToggle = $derived(toggleRemoved(edit.segments, index) !== edit.segments);
   const canSplit = $derived(splitAt(edit.segments, current) !== edit.segments);
+  const canStart = $derived(keepOneSide(edit.segments, current, "after") !== edit.segments);
+  const canFinish = $derived(keepOneSide(edit.segments, current, "before") !== edit.segments);
   const isMoved = $derived(Boolean(result) && Math.abs((result as Result).start - (nextKept(edit.segments, 0) ?? 0)) > 0.05);
 
   onMount(() => {
@@ -117,7 +120,7 @@
     edit = history.state;
     undoable = { canUndo: history.canUndo, canRedo: history.canRedo };
     error = "";
-    onDirty(isChanged);
+    onDirty(history.dirty);
     void keepFocus();
   }
 
@@ -203,11 +206,21 @@
     change({ segments: keepOneSide(edit.segments, current, side) });
   }
 
-  function draw(kind: Drawing["kind"]): void {
-    if (!player?.videoWidth || player.readyState < 2) return;
-    player.pause();
-    const image = Object.assign(document.createElement("canvas"), { width: player.videoWidth, height: player.videoHeight });
-    image.getContext("2d")?.drawImage(player, 0, 0, image.width, image.height);
+  /** Opens once the frame under the cursor is on screen. */
+  async function draw(kind: Drawing["kind"]): Promise<void> {
+    const video = player;
+    if (!video || isOpening || (kind === "marks" && segment.removed)) return;
+    video.pause();
+    isOpening = true;
+    for (let i = 0; i < 50 && (video.seeking || video.readyState < 2); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+    isOpening = false;
+    if (video !== player || drawing || isWorking) return;
+    if (!video.videoWidth || video.seeking || video.readyState < 2) {
+      error = t("No se pudo abrir el video");
+      return;
+    }
+    const image = Object.assign(document.createElement("canvas"), { width: video.videoWidth, height: video.videoHeight });
+    image.getContext("2d")?.drawImage(video, 0, 0, image.width, image.height);
     const marks = segment.marks ?? { layers: [], edits: [] };
     const crop: ImageEdit[] = edit.crop ? [{ type: "crop", ...edit.crop }] : [];
     drawing = { kind, segment: index, image, layers: kind === "marks" ? [...marks.layers] : [], edits: kind === "marks" ? [...marks.edits] : crop };
@@ -224,6 +237,7 @@
     }
     const crop = cropOf(edits);
     if (isUsableCrop(crop)) return change({ crop });
+    onDirty(history.dirty);
     error = t("Esa zona es demasiado pequeña para un video.");
     void keepFocus();
   }
@@ -231,13 +245,13 @@
   async function cancelDrawing(): Promise<void> {
     if (isDrawn && !(await confirmDiscard())) return;
     drawing = null;
-    onDirty(isChanged);
+    onDirty(history.dirty);
     void keepFocus();
   }
 
   function onDrawn(dirty: boolean): void {
     isDrawn = dirty;
-    onDirty(dirty || isChanged);
+    onDirty(dirty || history.dirty);
   }
 
   function failureOf(cause: unknown): string {
@@ -367,8 +381,8 @@
           {/if}
           <span class="sep"></span>
         {/if}
-        <button title={t("Quita todo lo anterior al cursor")} onclick={() => keepSide("after")}>{t("Empezar aquí")}</button>
-        <button title={t("Quita todo lo posterior al cursor")} onclick={() => keepSide("before")}>{t("Terminar aquí")}</button>
+        <button title={t("Quita todo lo anterior al cursor")} disabled={!canStart} onclick={() => keepSide("after")}>{t("Empezar aquí")}</button>
+        <button title={t("Quita todo lo posterior al cursor")} disabled={!canFinish} onclick={() => keepSide("before")}>{t("Terminar aquí")}</button>
         {#if canCompress}
           <span class="sep"></span>
           <IconButton icon="pencil" label={t("Marcar")} title={t("Dibuja encima del trozo donde está el cursor: líneas, flechas, texto o pixelado (M)")} disabled={segment.removed} onclick={() => draw("marks")}>{t("Marcar")}</IconButton>

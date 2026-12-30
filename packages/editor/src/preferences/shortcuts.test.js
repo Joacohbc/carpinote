@@ -113,6 +113,12 @@ describe("remapped shortcuts", () => {
     expect(resolveShortcuts([1]).keysOf("save")).toEqual(["Mod+S"]);
   });
 
+  it("does not take a key that was assigned before its default existed", () => {
+    const shortcuts = resolveShortcuts({ "tool.pen": "L", "tool.arrow": "P" });
+    expect(["tool.pen", "tool.arrow", "tool.line"].map((id) => shortcuts.keysOf(id))).toEqual([["L"], ["P"], []]);
+    expect(resolveShortcuts({}).keysOf("tool.line")).toEqual(["L"]);
+  });
+
   it("explains why a combination cannot be used", () => {
     expect(checkBinding("bold", "Mod+I", {})).toEqual({ ok: false, reason: "taken", by: "italic" });
     expect(checkBinding("bold", "Mod+C", {})).toMatchObject({ ok: false, reason: "reserved" });

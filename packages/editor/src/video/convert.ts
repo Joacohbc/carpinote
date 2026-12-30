@@ -165,7 +165,7 @@ export interface VideoDescription {
 }
 
 /** Runs `work` on the video track; whatever fails while reading it means that the file is not readable. */
-async function reading<T>(blob: Blob, work: (track: InputVideoTrack, input: Input) => Promise<T>, signal?: AbortSignal): Promise<T> {
+export async function reading<T>(blob: Blob, work: (track: InputVideoTrack, input: Input) => Promise<T>, signal?: AbortSignal): Promise<T> {
   signal?.throwIfAborted();
   const input = openInput(blob);
   let cancel = () => {};

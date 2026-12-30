@@ -30,6 +30,13 @@ it("keeps one side of the cursor", () => {
   // Next to a cut, it uses that cut; at the ends there is nothing to remove.
   expect(keepOneSide(three, 5.04, "after")).toEqual([piece(0, 2, true), piece(2, 5, true), piece(5, 8)]);
   expect(keepOneSide(segments, 0, "after")).toBe(segments);
+  expect(keepOneSide(three.with(0, piece(0, 2, true)), 5, "after")).toEqual([piece(0, 2, true), piece(2, 5, true), piece(5, 8)]);
+  // Moving the start or the end back outwards leaves no hole.
+  const steps = (times, side) => keptParts(times.reduce((all, time) => keepOneSide(all, time, side), segments));
+  expect(steps([2, 4, 1], "after")).toEqual([piece(1, 8)]);
+  expect(steps([6, 4, 7], "before")).toEqual([piece(0, 7)]);
+  const once = keepOneSide(segments, 3, "after");
+  expect(keepOneSide(once, 3, "after")).toBe(once);
   // Starting inside a removed piece brings that part back.
   expect(keepOneSide(three, 4, "after")).toEqual([piece(0, 2, true), piece(2, 4, true), piece(4, 5), piece(5, 8)]);
 });
