@@ -60,10 +60,11 @@
   const media = $derived(item?.media || "image");
   const files = $derived(item?.files ?? []);
   const canCopy = $derived(Boolean(onCopyImage) && media === "image");
-  const previewActions = $derived<PreviewAction[]>(media !== "image" ? [] : ([
-    { icon: "copy", label: t("Copiar imagen"), run: onCopyImage },
+  const previewActions = $derived<PreviewAction[]>(([
+    { icon: "copy", label: t("Copiar imagen"), run: canCopy ? onCopyImage : null },
     { icon: "open", label: t("Abrir"), run: onOpen },
-    { icon: "pencil", label: t("Anotar"), run: readOnly ? null : onAnnotate },
+    { icon: "pencil", label: t("Anotar"), run: readOnly || media !== "image" ? null : onAnnotate },
+    { icon: "scissors", label: t("Editar video"), run: readOnly ? null : onEditVideo },
     { icon: "pencil", label: t("Editar diagrama"), run: readOnly ? null : onEditDiagram },
     { icon: "shapes", label: t("Convertir a Excalidraw"), run: readOnly ? null : onConvertDiagram },
   ] satisfies PreviewAction[]).filter(({ run }) => run));
