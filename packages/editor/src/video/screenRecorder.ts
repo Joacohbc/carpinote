@@ -31,6 +31,19 @@ function isWebKitGtk({ navigator }: ScreenEnv): boolean {
   return /Linux/.test(agent) && /AppleWebKit/.test(agent) && !/Chrom(?:e|ium)|Android/.test(agent);
 }
 
+/**
+ * WebKit for macOS closes the whole app when a page asks for the screen before its graphics process has
+ * started. Reading a canvas back waits for that process.
+ */
+function wakeGraphics({ navigator, document }: ScreenEnv): void {
+  const agent = navigator?.userAgent ?? "";
+  if (!document || !/Macintosh/.test(agent) || /Chrom(?:e|ium)|Firefox/.test(agent)) return;
+  const canvas = Object.assign(document.createElement("canvas"), { width: 600, height: 600 });
+  const context = canvas.getContext("2d");
+  context?.fillRect(0, 0, 600, 600);
+  context?.getImageData(0, 0, 1, 1);
+}
+
 export function canRecordScreen(env: ScreenEnv): boolean {
   if (env.isSecureContext !== true || typeof env.navigator?.mediaDevices?.getDisplayMedia !== "function") return false;
   if (isWebKitGtk(env)) return typeof env.VideoEncoder === "function";
@@ -40,6 +53,7 @@ export function canRecordScreen(env: ScreenEnv): boolean {
 /** Must start inside a click. Null when the user or the system does not allow it. */
 export async function recordScreen(env: ScreenEnv): Promise<ScreenRecording | null> {
   let stream: MediaStream;
+  wakeGraphics(env);
   try {
     stream = await (env.navigator?.mediaDevices as Pick<MediaDevices, "getDisplayMedia">).getDisplayMedia({ video: true, audio: true });
   } catch (cause) {

@@ -79,6 +79,26 @@ describe("recordScreen", () => {
     expect([image.stop, sound.stop].every((stop) => stop.mock.calls.length > 0)).toBe(true);
   });
 
+  it("starts the graphics process of WebKit in macOS before asking, or the app would close", async () => {
+    const steps = [];
+    const context = { fillRect: () => {}, getImageData: () => steps.push("canvas") };
+    const document = { createElement: () => ({ getContext: () => context }) };
+    const record = async (userAgent) => {
+      steps.length = 0;
+      const { env, getDisplayMedia } = fakeEnv({ document });
+      env.navigator.userAgent = userAgent;
+      getDisplayMedia.mockImplementation(async () => {
+        steps.push("screen");
+        throw new DOMException("", "NotAllowedError");
+      });
+      await recordScreen(env);
+      return [...steps];
+    };
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+    expect(await record(`${mac} AppleWebKit/605.1.15 (KHTML, like Gecko)`)).toEqual(["canvas", "screen"]);
+    expect(await record(`${mac} AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36`)).toEqual(["screen"]);
+  });
+
   it("prefers the MP4 that plays everywhere", async () => {
     const { env } = fakeEnv({ supported: ["video/webm", "video/mp4;codecs=avc1.42E01E,mp4a.40.2"] });
     expect((await (await recordScreen(env)).stop()).extension).toBe("mp4");

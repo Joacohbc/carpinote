@@ -40,15 +40,21 @@ pub fn is_shareable() -> bool {
     matches!(ask(), Ok(Some(types)) if types != 0)
 }
 
-/// WebView2 has the picker of Chromium. WKWebView is not tried yet.
+/// WebView2 has the picker of Chromium, and WKWebView the one of macOS because of `Info.plist`.
 #[cfg(not(target_os = "linux"))]
 pub fn is_shareable() -> bool {
-    cfg!(windows)
+    cfg!(any(windows, target_os = "macos"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Without this key macOS does not give `getDisplayMedia` to the page.
+    #[test]
+    fn macos_declares_why_it_records_the_screen() {
+        assert!(include_str!("../Info.plist").contains("<key>NSScreenCaptureUsageDescription</key>"));
+    }
 
     #[test]
     fn only_sharing_the_screen_is_allowed() {
