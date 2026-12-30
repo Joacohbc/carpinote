@@ -53,7 +53,9 @@ mod tests {
     /// Without this key macOS does not give `getDisplayMedia` to the page.
     #[test]
     fn macos_declares_why_it_records_the_screen() {
-        assert!(include_str!("../Info.plist").contains("<key>NSScreenCaptureUsageDescription</key>"));
+        assert!(
+            include_str!("../Info.plist").contains("<key>NSScreenCaptureUsageDescription</key>")
+        );
     }
 
     #[test]
