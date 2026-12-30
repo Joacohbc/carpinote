@@ -94,6 +94,8 @@ export async function installPageHooks(cdp, deadline) {
     try { window.__cnObjectUrls.push(blob); } catch {}
     return originalCreateObjectURL(blob);
   };
+  const share = navigator.mediaDevices?.getDisplayMedia?.bind(navigator.mediaDevices);
+  if (share) navigator.mediaDevices.getDisplayMedia = (options) => share({ ...options, preferCurrentTab: true });
   const chunkBytes = async (chunk) => {
     if (chunk instanceof Blob) return new Uint8Array(await chunk.arrayBuffer());
     if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk).slice();

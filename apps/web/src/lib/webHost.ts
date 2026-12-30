@@ -26,6 +26,7 @@ import {
 } from "@/lib/fsAccess.ts";
 import type { OpenedFile } from "@/lib/fsAccess.ts";
 import { extensionFromMime, stagedNameFor } from "@/lib/names.ts";
+import { canRecordScreen, recordScreen } from "@/lib/screenRecorder.ts";
 import { openWebStorage } from "@/lib/storage.ts";
 import type { WebStorage } from "@/lib/storage.ts";
 
@@ -277,6 +278,7 @@ export function createWebHost({
         return { path: file.name };
       },
       print: () => env.print?.(),
+      ...(canRecordScreen(env) ? { recordScreen: () => recordScreen(env) } : {}),
       openUrl(url: string) {
         const target = normalizeLinkTarget(url);
         if (!target) return;

@@ -14,6 +14,7 @@
   import { isEditableDiagram, parseScene, sceneFile } from "@/excalidraw/source.ts";
   import { importScene } from "@/excalidraw/importScene.ts";
   import { mermaidCode } from "@/mermaid/source.ts";
+  import RecordingBar from "@/video/RecordingBar.svelte";
   import { isEditableVideo } from "@/video/source.ts";
   import { createEditorToken } from "@/editor/dom.ts";
   import { defaultCore, initCore } from "@/core.ts";
@@ -71,6 +72,7 @@
     NoteHostClipboard,
     PickedFile,
     SaveResult,
+    ScreenRecording,
     Trailer,
     TranslateParams,
   } from "@/host.ts";
@@ -98,6 +100,13 @@
     source: Blob;
     duration: number;
     canCompress: boolean;
+  }
+
+  interface RecordingState {
+    recording: ScreenRecording;
+    startedAt: number;
+    /** Set when the recording ended, until it is in the note. */
+    file: { name: string; blob: Blob } | null;
   }
 
   interface EditingSceneSession {
@@ -180,6 +189,8 @@
   let videoTools = $state.raw<VideoModule | null>(null) as VideoModule;
   let videoSession = $state.raw<VideoState | null>(null);
   let videoBusy = $state(false);
+  let recorder = $state.raw<RecordingState | null>(null);
+  let recorderBusy = $state(false);
   const isNoteCovered = $derived(Boolean(annotating || diagram || sceneSession || videoSession));
   let noteRoot = $state<HTMLElement>();
 
@@ -518,6 +529,7 @@
   }
 
   const canPrint = $derived(typeof host?.system?.print === "function");
+  const canRecordScreen = $derived(typeof host?.system?.recordScreen === "function");
   const canSaveExport = $derived(typeof host?.system?.saveExport === "function");
 
   /** Exports the content of the editor as it is now; `work` gets the file name without extension. */
@@ -883,6 +895,87 @@
     }
   }
 
+  function setRecorder(next: RecordingState | null): void {
+    updateDirty(() => { recorder = next; });
+  }
+
+  /** The host is called first of all: browsers only show their picker inside the click. */
+  async function recordScreen(): Promise<void> {
+    if (readOnly || recorder || recorderBusy) return;
+    recorderBusy = true;
+    try {
+      const recording = await host.system.recordScreen?.();
+      if (!recording) return notice(tr("No se inició la grabación"));
+      if (disposed) return recording.cancel();
+      const started: RecordingState = { recording, startedAt: performance.now(), file: null };
+      setRecorder(started);
+      void recording.ended.then(() => { if (recorder === started && !recorderBusy) return insertRecording(); });
+    } catch {
+      if (!disposed) notice(tr("No se pudo grabar la pantalla"));
+    } finally {
+      recorderBusy = false;
+    }
+  }
+
+  function recordingName(extension: string): string {
+    const date = new Date(clock());
+    const two = (value: number) => String(value).padStart(2, "0");
+    return `${tr("grabacion")}-${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}-${two(date.getHours())}${two(date.getMinutes())}.${extension}`;
+  }
+
+  async function finishedRecording({ recording }: RecordingState): Promise<RecordingState["file"]> {
+    const recorded = await recording.stop();
+    if (!recorded) return null;
+    const name = recordingName(recorded.extension);
+    const blob = await import("@/video/index.ts").then((tools) => tools.seekableVideo(recorded.blob, name)).catch(() => recorded.blob);
+    return { name, blob };
+  }
+
+  /** The recording cannot be repeated, so it waits in its bar until it is in the note or is discarded. */
+  async function insertRecording(): Promise<void> {
+    if (!recorder || recorderBusy) return;
+    const current = recorder;
+    // The user can discard it during any of the waits below.
+    const isGone = () => disposed || recorder?.recording !== current.recording;
+    recorderBusy = true;
+    try {
+      const file = current.file ?? await finishedRecording(current);
+      if (isGone()) return;
+      if (!file) {
+        setRecorder(null);
+        notice(tr("La grabación está vacía"));
+        return;
+      }
+      setRecorder({ ...current, file });
+      const insertion = readOnly || isEditorOpen() || pendingConfirm ? null : editorRef?.beginChipInsertion();
+      if (!insertion) return;
+      if (!(await insertion.confirmFiles([{ name: file.name, bytes: file.blob.size }])) || isGone()) return;
+      const { stagedName, sizeBytes } = await stageFile({ ...file, sizeBytes: file.blob.size });
+      if (isGone()) return;
+      if (insertion.insert({ stagedName, assetName: file.name, sizeBytes, media: "video", width: 0, height: 0 })) setRecorder(null);
+      else notice(tr("No se pudo insertar la grabación"));
+    } catch {
+      if (!isGone()) notice(tr("No se pudo insertar la grabación"));
+    } finally {
+      recorderBusy = false;
+    }
+  }
+
+  async function discardRecording(): Promise<void> {
+    const current = recorder;
+    if (!current) return;
+    const discard = await askConfirm({
+      kind: "discardRecording",
+      message: tr("¿Descartar la grabación?"),
+      action: tr("Descartar"),
+      cancel: tr("Conservar"),
+      danger: true,
+    });
+    if (!discard || recorder?.recording !== current.recording) return;
+    setRecorder(null);
+    current.recording.cancel();
+  }
+
   function onChipActivate(info: EditorChipActivation): void {
     preview = null;
     player = info;
@@ -1106,7 +1199,7 @@
   }
 
   export function isDirty(): boolean {
-    return dirty || annotationDirty;
+    return dirty || annotationDirty || Boolean(recorder);
   }
 
   /** Explicitly discards unsaved changes: clears dirty, suppresses the destroy flush and clears the draft. */
@@ -1115,6 +1208,8 @@
     draftWriter.cancel();
     setDirty(false);
     setAnnotationDirty(false);
+    recorder?.recording.cancel();
+    setRecorder(null);
     await draftWriter.clear();
   }
 
@@ -1259,6 +1354,7 @@
 
   onDestroy(() => {
     disposed = true;
+    recorder?.recording.cancel();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("beforeunload", onBeforeUnload);
     if (!discarded) draftWriter.flushPending();
@@ -1323,6 +1419,8 @@
     onOpenLinkBar={() => editorRef?.openLinkBar()}
     onPickImages={() => editorRef?.pickImages()}
     onDrawDiagram={drawDiagram}
+    onRecordScreen={canRecordScreen ? recordScreen : null}
+    isRecording={Boolean(recorder)}
     onToggleBig={() => { bigImages = !bigImages; }}
     onInsertTable={() => editorRef?.insertTable()}
     onInsertDivider={() => editorRef?.insertDivider()}
@@ -1359,6 +1457,10 @@
     onTableOp={(op) => editorRef?.tableOp(op)}
     onToggleTableWrap={() => editorRef?.toggleTableWrap()}
   />
+
+  {#if recorder}
+    <RecordingBar t={tr} startedAt={recorder.startedAt} isReady={Boolean(recorder.file)} {readOnly} isCovered={isNoteCovered || Boolean(player)} busy={recorderBusy} onInsert={insertRecording} onDiscard={discardRecording} />
+  {/if}
 
   {#if showHistory && historyAvailable}
     <HistoryPanel history={historyStatus} error={historyError} t={tr} lang={hostLang} onJump={jump} asset={historyAsset} onRestoreAsset={restoreAsset} onShowAll={() => { historyAsset = null; }} />

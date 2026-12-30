@@ -22,6 +22,9 @@
     onOpenLinkBar?: () => void;
     onPickImages?: () => void;
     onDrawDiagram?: () => void;
+    /** Null where the screen cannot be recorded. */
+    onRecordScreen?: (() => void) | null;
+    isRecording?: boolean;
     onToggleBig?: () => void;
     onInsertTable?: () => void;
     onInsertDivider?: () => void;
@@ -41,6 +44,8 @@
     onOpenLinkBar = () => {},
     onPickImages = () => {},
     onDrawDiagram = () => {},
+    onRecordScreen = null,
+    isRecording = false,
     onToggleBig = () => {},
     onInsertTable = () => {},
     onInsertDivider = () => {},
@@ -128,6 +133,7 @@
       <span class="sep"></span>
       <IconButton icon="image" label={t("Insertar imagen (también pegar o arrastrar)")} disabled={readOnly} onmousedown={keepSelection} onclick={onPickImages} />
       <IconButton icon="shapes" label={t("Dibujar un diagrama")} disabled={readOnly} onmousedown={keepSelection} onclick={onDrawDiagram} />
+      {#if onRecordScreen}<IconButton icon="video" label={t("Grabar la pantalla")} on={isRecording} disabled={readOnly || isRecording} onmousedown={keepSelection} onclick={onRecordScreen} />{/if}
       <IconButton icon="eye" label={t("Mostrar las imágenes dentro del texto en vez de «Imagen #N»")} on={bigImages} onmousedown={keepSelection} onclick={onToggleBig} />
       <IconButton icon="table" label={t("Insertar tabla")} disabled={readOnly} onmousedown={keepSelection} onclick={onInsertTable} />
       <IconButton icon="minus" label={t("Insertar divisor")} disabled={readOnly} onmousedown={keepSelection} onclick={onInsertDivider} />

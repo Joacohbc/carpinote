@@ -154,6 +154,7 @@ export interface MemoryHostOptions {
   copyAsExport?: NoteHostSystem["copyAsExport"];
   saveExport?: NoteHostSystem["saveExport"];
   print?: NoteHostSystem["print"];
+  recordScreen?: NoteHostSystem["recordScreen"];
   cancelSave?: boolean;
   savedVersion?: unknown;
   writeImageError?: unknown;
@@ -341,6 +342,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): MemoryHost {
   if (options.copyAsExport) host.system.copyAsExport = options.copyAsExport;
   if (options.saveExport) host.system.saveExport = options.saveExport;
   if (options.print) host.system.print = options.print;
+  if (options.recordScreen) host.system.recordScreen = options.recordScreen;
   if (options.history || features.history) {
     host.history = options.history ?? createFakeHistory();
   }

@@ -10,7 +10,7 @@ export type IconName =
   | "image" | "info" | "italic" | "link" | "mail" | "minus" | "music" | "number" | "numbers" | "open" | "paperclip"
   | "pencil" | "pilcrow" | "pipette" | "pixelate" | "play" | "plus" | "quote" | "redo" | "reset"
   | "restore" | "rowAdd" | "rowRemove" | "save" | "scissors" | "settings" | "shapes" | "square" | "strike" | "table"
-  | "trash" | "type" | "underline" | "undo" | "unlink" | "wrap";
+  | "trash" | "type" | "underline" | "undo" | "unlink" | "video" | "wrap";
 
 /** The two sizes of the app: the one of a button, and the one beside small text. */
 export const ICON_SIZE = 16;

@@ -1,3 +1,3 @@
 // Entry of the video chunk; only ever loaded with a dynamic import.
 export { default as VideoEditor } from "@/video/VideoEditor.svelte";
-export { describeVideo } from "@/video/convert.ts";
+export { describeVideo, seekableVideo } from "@/video/convert.ts";

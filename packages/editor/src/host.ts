@@ -191,6 +191,15 @@ export interface NoteHostUpdates {
   start(): Awaitable<void>;
 }
 
+export interface ScreenRecording {
+  /** Resolves when the recording ends, also when the user ends it from the system or the browser. */
+  ended: Promise<void>;
+  /** Ends the recording and returns its file, or null when nothing was recorded. */
+  stop(): Promise<{ extension: string; blob: Blob } | null>;
+  /** Ends the recording and forgets it. */
+  cancel(): void;
+}
+
 export interface NoteHostSystem {
   clipboard?: NoteHostClipboard;
   /** Translates Spanish source strings (hosts may override). */
@@ -236,6 +245,12 @@ export interface NoteHostSystem {
   saveExport?(file: { name: string; type: string; bytes: Uint8Array }): Promise<{ path?: string; cancelled?: boolean }>;
   /** Opens the system print dialog, which can save as PDF, for the page that the editor prepared. */
   print?(): Awaitable<void>;
+  /**
+   * Lets the user choose a screen or window and records it, with its sound when the system gives it.
+   * It is called inside the click and resolves to null when the user does not allow it. The editor
+   * hides the action when the host cannot do it.
+   */
+  recordScreen?(): Promise<ScreenRecording | null>;
   /** Older name of `drafts`. */
   draft?: { save?(snapshot: string | null): Awaitable<void>; load?(): Promise<string | null> };
 }

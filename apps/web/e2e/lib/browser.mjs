@@ -193,6 +193,8 @@ export async function launchBrowser({ executable, timeoutMs = 15_000 }) {
     "--no-first-run",
     "--no-default-browser-check",
     "--window-size=1300,850",
+    // Shares the tab of the test without showing the picker; the page hooks ask for that tab.
+    "--auto-accept-this-tab-capture",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
     ...(process.env.CI ? ["--no-sandbox"] : []),
     "about:blank",

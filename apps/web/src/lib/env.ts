@@ -19,6 +19,7 @@ export interface WebNavigator {
   clipboard?: WebClipboard;
   storage?: { getDirectory?(): Promise<FileSystemDirectoryHandle> };
   serviceWorker?: unknown;
+  mediaDevices?: Partial<Pick<MediaDevices, "getDisplayMedia">>;
 }
 
 export interface LocalFontData {
@@ -54,6 +55,7 @@ export interface WebEnv {
   navigator?: WebNavigator;
   ClipboardItem?: typeof ClipboardItem;
   indexedDB?: IDBFactory;
+  MediaRecorder?: typeof MediaRecorder;
   document?: Document;
   Blob?: typeof Blob;
   URL?: typeof URL;
