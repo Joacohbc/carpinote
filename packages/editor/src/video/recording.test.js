@@ -62,7 +62,7 @@ async function openNote(options = {}) {
 
 async function startRecording(recording = fakeRecording(), options = {}) {
   const note = await openNote({ recordScreen: async () => recording, ...options });
-  button(note.target, "Grabar la pantalla").click();
+  (await waitFor(() => button(note.target, "Grabar la pantalla"), "action")).click();
   const bar = await waitFor(() => note.target.querySelector(".recording"), "recording bar");
   return { ...note, recording, bar };
 }
@@ -70,6 +70,19 @@ async function startRecording(recording = fakeRecording(), options = {}) {
 it("hides the action when the host cannot record", async () => {
   const { target } = await openNote();
   expect(button(target, "Grabar la pantalla")).toBeUndefined();
+});
+
+it("shows the action when the system answers that it can", async () => {
+  let answer;
+  const options = { recordScreen: vi.fn(), canRecordScreen: () => new Promise((resolve) => { answer = resolve; }) };
+  const { target } = await openNote(options);
+  expect(button(target, "Grabar la pantalla")).toBeUndefined();
+  answer(true);
+  await waitFor(() => button(target, "Grabar la pantalla"), "action");
+  const { target: other } = await openNote({ ...options, canRecordScreen: async () => { throw new Error("no portal"); } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  flushSync();
+  expect(button(other, "Grabar la pantalla")).toBeUndefined();
 });
 
 it("inserts the version of the recording that can be searched, as a video", async () => {
@@ -160,7 +173,7 @@ it("cancels a recording that starts after the note closed", async () => {
   let allow;
   const recording = fakeRecording();
   const { target, component } = await openNote({ recordScreen: () => new Promise((resolve) => { allow = resolve; }) });
-  button(target, "Grabar la pantalla").click();
+  (await waitFor(() => button(target, "Grabar la pantalla"), "action")).click();
   mounted.delete(component);
   unmount(component);
   allow(recording);
@@ -172,7 +185,7 @@ it.each([
   ["broken", async () => { throw new Error("no device"); }, "No se pudo grabar la pantalla"],
 ])("leaves the note as it was when recording is %s", async (_name, recordScreen, message) => {
   const { host, target, component } = await openNote({ recordScreen });
-  button(target, "Grabar la pantalla").click();
+  (await waitFor(() => button(target, "Grabar la pantalla"), "action")).click();
   await waitFor(() => host.calls.notices.includes(message), "notice");
   expect([target.querySelector(".recording"), component.isDirty()]).toEqual([null, false]);
 });

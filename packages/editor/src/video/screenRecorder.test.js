@@ -150,4 +150,12 @@ describe("recordScreen", () => {
     expect(await recordScreen(webKitGtk({ failure }).env)).toBeNull();
     await expect(recordScreen(fakeEnv({ failure }).env)).rejects.toThrow("Invalid constraint");
   });
+
+  it("ends when the user stopped sharing while the recorder was prepared", async () => {
+    const { env, image, recorders } = fakeEnv();
+    image.readyState = "ended";
+    const recording = await recordScreen(env);
+    await recording.ended;
+    expect(recorders[0].state).toBe("inactive");
+  });
 });

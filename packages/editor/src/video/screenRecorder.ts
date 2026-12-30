@@ -105,7 +105,10 @@ function streamRecorder(env: ScreenEnv, stream: MediaStream): Recorder {
 function recordingOf(recorder: Recorder, stream: MediaStream, release: () => void): ScreenRecording {
   let isCancelled = false;
   // Sound can last longer than the image, for example when the recorded window is closed.
-  stream.getVideoTracks()[0]?.addEventListener("ended", () => recorder.stop());
+  const image = stream.getVideoTracks()[0];
+  image?.addEventListener("ended", () => recorder.stop());
+  // It can also have ended while the recorder was being prepared.
+  if (image?.readyState === "ended") recorder.stop();
   const ended = recorder.ended.then(release);
   return {
     ended,

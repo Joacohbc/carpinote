@@ -18,7 +18,8 @@ pub fn is_shareable() -> bool {
     use gio::prelude::*;
 
     const PORTAL: &str = "org.freedesktop.portal.Desktop";
-    const TIMEOUT_MS: i32 = 1000;
+    /// The question can start the portal, which is slow just after login. Nothing waits for it.
+    const TIMEOUT_MS: i32 = 10_000;
 
     let ask = || -> Result<Option<u32>, gio::glib::Error> {
         let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)?;

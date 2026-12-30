@@ -1,5 +1,5 @@
 // Records a video track with WebCodecs, for the engines whose MediaRecorder does not work.
-import { BufferTarget, MediaStreamVideoTrackSource, Mp4OutputFormat, Output, Quality, WebMOutputFormat, getFirstEncodableVideoCodec } from "mediabunny";
+import { AppendOnlyStreamTarget, MediaStreamVideoTrackSource, Mp4OutputFormat, Output, Quality, WebMOutputFormat, getFirstEncodableVideoCodec } from "mediabunny";
 import { mimeFor } from "@/assets/media.ts";
 
 const FRAME_RATE = 30;
@@ -16,8 +16,11 @@ export async function recordFrames(track: MediaStreamVideoTrack, size: { width: 
   const codec = await getFirstEncodableVideoCodec(["avc", "vp8"], { width, height });
   if (!codec) throw new Error("no video encoder");
   const extension = codec === "avc" ? "mp4" : "webm";
-  const target = new BufferTarget();
-  const output = new Output({ format: codec === "avc" ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
+  // The file grows in order, so what was recorded survives an encoder that fails in the middle.
+  const parts: Blob[] = [];
+  const target = new AppendOnlyStreamTarget(new WritableStream({ write(chunk) { parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>])); } }));
+  const format = codec === "avc" ? new Mp4OutputFormat({ fastStart: "fragmented" }) : new WebMOutputFormat({ appendOnly: true });
+  const output = new Output({ format, target });
   const source = new MediaStreamVideoTrackSource(track, {
     codec,
     quality: new Quality({ bitrate: Math.max(MIN_BITRATE, Math.round(width * height * FRAME_RATE * BITS_PER_PIXEL)) }),
@@ -31,17 +34,13 @@ export async function recordFrames(track: MediaStreamVideoTrack, size: { width: 
   output.addVideoTrack(source);
   await output.start();
   let written: Promise<void> | null = null;
+  const finish = () => (written ??= output.finalize().catch(() => {}).then(end));
   return {
     ended,
-    stop() {
-      // Finishes at once: the host stops sharing the screen as soon as `ended` resolves.
-      written ??= output.finalize();
-      written.then(end, end);
-    },
+    stop() { void finish(); },
     async file() {
-      await (written ??= output.finalize());
-      const bytes = target.buffer;
-      return bytes?.byteLength ? { extension, blob: new Blob([bytes], { type: mimeFor(`recording.${extension}`) }) } : null;
+      await finish();
+      return parts.length ? { extension, blob: new Blob(parts, { type: mimeFor(`recording.${extension}`) }) } : null;
     },
   };
 }
