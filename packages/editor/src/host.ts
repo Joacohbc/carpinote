@@ -251,6 +251,8 @@ export interface NoteHostSystem {
    * hides the action when the host cannot do it.
    */
   recordScreen?(): Promise<ScreenRecording | null>;
+  /** For hosts that must ask the system first: the action appears when it answers true. */
+  canRecordScreen?(): Promise<boolean>;
   /** Older name of `drafts`. */
   draft?: { save?(snapshot: string | null): Awaitable<void>; load?(): Promise<string | null> };
 }

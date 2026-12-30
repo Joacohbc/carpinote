@@ -529,7 +529,7 @@
   }
 
   const canPrint = $derived(typeof host?.system?.print === "function");
-  const canRecordScreen = $derived(typeof host?.system?.recordScreen === "function");
+  let canRecordScreen = $state(false);
   const canSaveExport = $derived(typeof host?.system?.saveExport === "function");
 
   /** Exports the content of the editor as it is now; `work` gets the file name without extension. */
@@ -893,6 +893,11 @@
     } finally {
       videoBusy = false;
     }
+  }
+
+  async function findScreenRecording(): Promise<void> {
+    const { recordScreen: record, canRecordScreen: ask } = host?.system ?? {};
+    canRecordScreen = Boolean(record) && (!ask || await ask().catch(() => false));
   }
 
   function setRecorder(next: RecordingState | null): void {
@@ -1350,6 +1355,7 @@
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("beforeunload", onBeforeUnload);
     load().catch(() => {});
+    void findScreenRecording();
   });
 
   onDestroy(() => {

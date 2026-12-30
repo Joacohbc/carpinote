@@ -413,4 +413,12 @@ describe("WebHost", () => {
     expect(fetchFile).toHaveBeenCalledWith("./THIRD_PARTY_NOTICES.txt");
     await expect(site.system.readNotices()).rejects.toThrow("app compilada");
   });
+
+  it("offers to record the screen only where the browser can", () => {
+    const { env } = fakeEnv();
+    expect(createWebHost({ env, storage: createMemoryStorage() }).system.recordScreen).toBeUndefined();
+    env.navigator.mediaDevices = { getDisplayMedia: vi.fn() };
+    env.MediaRecorder = class { static isTypeSupported = () => true; };
+    expect(createWebHost({ env, storage: createMemoryStorage() }).system.recordScreen).toBeTypeOf("function");
+  });
 });

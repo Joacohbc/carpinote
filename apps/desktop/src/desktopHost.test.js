@@ -727,3 +727,19 @@ describe("DesktopHost event subscriptions", () => {
     await expect(reading.readAsset("x")).rejects.toThrow(t("se esperaban bytes del host"));
   });
 });
+
+describe("screen recording", () => {
+  const screenEnv = {
+    isSecureContext: true,
+    navigator: { mediaDevices: { getDisplayMedia: vi.fn() } },
+    MediaRecorder: class { static isTypeSupported = () => true; },
+  };
+
+  it("is offered only when the webview has it, and asks whether the system shares the screen", async () => {
+    expect(makeHost({ screenEnv: {} }).host.system.recordScreen).toBeUndefined();
+    const { host, invoke } = makeHost({ screenEnv });
+    expect(host.system.recordScreen).toBeTypeOf("function");
+    await host.system.canRecordScreen();
+    expect(invoke.mock.lastCall[0]).toBe("screen_shareable");
+  });
+});

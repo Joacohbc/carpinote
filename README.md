@@ -34,7 +34,7 @@ Use it to:
 - **Write rich notes**: headings, lists, checklists, resizable tables, code, and links shown as chips with the logo of their site.
 - **Keep the files inside the note**: paste or insert images, video, audio, and any other file. They travel with the note.
 - **Annotate images**: arrows, rectangles, text, freehand, numbered points, pixelate, and crop. The note keeps the original, so edits can be undone later; apply them for good to remove it.
-- **Record the screen** into the note, in the web version.
+- **Record the screen** into the note, on the web, Windows, macOS and Linux desktops that can share it.
 - **Edit videos**: trim and compress them inside the note, without network.
 - **Draw diagrams**: built-in Excalidraw and Mermaid, and Mermaid diagrams can be converted to Excalidraw.
 - **Go back in time**: the desktop app stores a version history inside the note, with a separate history per image.

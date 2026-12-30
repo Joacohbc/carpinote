@@ -155,6 +155,7 @@ export interface MemoryHostOptions {
   saveExport?: NoteHostSystem["saveExport"];
   print?: NoteHostSystem["print"];
   recordScreen?: NoteHostSystem["recordScreen"];
+  canRecordScreen?: NoteHostSystem["canRecordScreen"];
   cancelSave?: boolean;
   savedVersion?: unknown;
   writeImageError?: unknown;
@@ -343,6 +344,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): MemoryHost {
   if (options.saveExport) host.system.saveExport = options.saveExport;
   if (options.print) host.system.print = options.print;
   if (options.recordScreen) host.system.recordScreen = options.recordScreen;
+  if (options.canRecordScreen) host.system.canRecordScreen = options.canRecordScreen;
   if (options.history || features.history) {
     host.history = options.history ?? createFakeHistory();
   }

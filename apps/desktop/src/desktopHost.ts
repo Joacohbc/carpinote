@@ -10,7 +10,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { Event as TauriEvent } from "@tauri-apps/api/event";
-import { createPreferences, fileNameOf, normalizeLinkTarget, t, translateError, translateMessage } from "carpinote-editor";
+import { canRecordScreen, createPreferences, fileNameOf, normalizeLinkTarget, recordScreen, t, translateError, translateMessage } from "carpinote-editor";
 import type {
   AppIcon,
   CheckpointRequest,
@@ -31,6 +31,7 @@ import type {
   PickedFile,
   SaveRequest,
   SaveResult,
+  ScreenEnv,
   Translate,
 } from "carpinote-editor";
 import type {
@@ -73,6 +74,8 @@ export interface DesktopHostOptions {
   translate?: Translate;
   platform?: Platform;
   lang?: Language;
+  /** What the webview offers to record the screen (tests). */
+  screenEnv?: ScreenEnv;
 }
 
 export interface DesktopHostFeatures extends NoteHostFeatures {
@@ -342,6 +345,7 @@ export function createDesktopHost({
   invoke: invokeCommand = tauriInvoke,
   listen = tauriListen,
   translate = t,
+  screenEnv = globalThis,
   platform = detectPlatform(),
   lang = "es",
 }: DesktopHostOptions = {}): DesktopHost {
@@ -762,6 +766,7 @@ export function createDesktopHost({
     async print() {
       await invoke("note_print");
     },
+    ...(canRecordScreen(screenEnv) ? { recordScreen: () => recordScreen(screenEnv), canRecordScreen: () => invoke("screen_shareable") } : {}),
     clearExports: () => invoke("exports_clear"),
     async readNotices() {
       const response = await fetch("./THIRD_PARTY_NOTICES.txt");
