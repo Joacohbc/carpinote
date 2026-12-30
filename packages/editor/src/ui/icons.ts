@@ -9,7 +9,7 @@ export type IconName =
   | "eraser" | "expand" | "externalLink" | "eye" | "fileAdd" | "fileText" | "folder" | "globe" | "history"
   | "image" | "info" | "italic" | "link" | "mail" | "minus" | "music" | "number" | "numbers" | "open" | "paperclip"
   | "pencil" | "pilcrow" | "pipette" | "pixelate" | "play" | "plus" | "quote" | "redo" | "reset"
-  | "restore" | "rowAdd" | "rowRemove" | "save" | "settings" | "shapes" | "square" | "strike" | "table"
+  | "restore" | "rowAdd" | "rowRemove" | "save" | "scissors" | "settings" | "shapes" | "square" | "strike" | "table"
   | "trash" | "type" | "underline" | "undo" | "unlink" | "wrap";
 
 /** The two sizes of the app: the one of a button, and the one beside small text. */

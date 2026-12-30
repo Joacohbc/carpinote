@@ -29,10 +29,11 @@ describe("static web build output", () => {
     const single = NOTICES_TEMPLATE.exec(readFileSync(singlePath, "utf8"))?.[1]
       .replaceAll("&lt;", "<").replaceAll("&amp;", "&");
     for (const notices of [site, single]) {
-      for (const name of ["react 19", "svelte 5", "@excalidraw/excalidraw 0", "@mermaid-js/mermaid-base 13", "@radix-ui/", "pele 1", "zip 2", "Rust standard library", "Excalifont", "Lucide icons", "Simple Icons"]) {
+      for (const name of ["react 19", "mediabunny 1", "svelte 5", "@excalidraw/excalidraw 0", "@mermaid-js/mermaid-base 13", "@radix-ui/", "pele 1", "zip 2", "Rust standard library", "Excalifont", "Lucide icons", "Simple Icons"]) {
         expect(notices, name).toMatch(new RegExp(`^${name}`, "m"));
       }
       expect(notices).toContain("SIL OPEN FONT LICENSE");
+      expect(notices).toMatch(/^mediabunny .*https:\/\/github\.com\/Vanilagy\/mediabunny$/m);
       expect(notices).toMatch(/^@mermaid-js\/core \(THIRD_PARTY_NOTICES\)/m);
       expect(notices).not.toMatch(/^(?:gix-pack|WebView2 loader) /m);
     }
@@ -87,8 +88,9 @@ describe("static web build output", () => {
     expect(html).not.toMatch(/\b(?:XMLHttpRequest|WebSocket|EventSource|importScripts|sendBeacon)\b/);
     expect(html).not.toMatch(/fetch\(\s*["'](?:https?:)?\/\//i);
     // Remaining http(s) strings are diagnostics, namespaces or the default link scheme, never requests.
-    // These are the exact hosts left by Excalidraw and its React runtime; keep the list explicit.
+    // These are the exact hosts left by Excalidraw, its React runtime and Mediabunny; keep the list explicit.
     const diagnosticHosts = new Set([
+      "aomediacodec.github.io",
       "app.excalidraw.com",
       "discord.gg",
       "docs.excalidraw.com",
@@ -114,6 +116,7 @@ describe("static web build output", () => {
       "us-central1-excalidraw-room-persistence.cloudfunctions.net",
       "www.figma.com",
       "www.w3.org",
+      "www.webmproject.org",
       "www.youtube.com",
       "x.com",
       "youtube.com",
@@ -126,7 +129,7 @@ describe("static web build output", () => {
     expect(literals.filter((url) => !exactLiterals.has(url) && !diagnosticHosts.has(hostOf(url)))).toEqual([]);
   });
 
-  it("ships no esm.sh fallback and does not load the Excalidraw chunk from index.html", () => {
+  it("ships no esm.sh fallback and does not load the Excalidraw and video chunks from index.html", () => {
     expect(existsSync(distDir), "run pnpm --filter carpinote-web build before tests").toBe(true);
     const esmFiles = allFiles(distDir).filter((file) => readFileSync(file).includes(Buffer.from("esm.sh")));
     expect(esmFiles).toEqual([]);
@@ -136,6 +139,9 @@ describe("static web build output", () => {
     const index = readFileSync(join(distDir, "index.html"), "utf8");
     expect(index).not.toContain("excalidraw-");
     for (const chunk of excalidrawChunks) expect(index).not.toContain(chunk);
+    const videoChunks = readdirSync(assetsDir).filter((name) => /^video-.*\.js$/.test(name));
+    expect(videoChunks.length).toBeGreaterThan(0);
+    for (const chunk of videoChunks) expect(index).not.toContain(chunk);
     const fontData = allFiles(assetsDir)
       .filter((file) => /\.(?:js|css)$/.test(file))
       .filter((file) => /data:font\/woff2;base64,[A-Za-z0-9+/=]{8,}/.test(readFileSync(file, "utf8")));

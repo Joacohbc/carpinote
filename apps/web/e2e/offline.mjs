@@ -17,12 +17,16 @@ import {
   drainCspViolations,
   drawEllipse,
   drawRectangle,
+  dropBytes,
   dropFile,
+  evaluate,
   getChips,
   installPageHooks,
+  moveVideoRange,
   navigate,
   newNote,
   openChip,
+  openVideoEditor,
   pasteText,
   redo,
   reloadPage,
@@ -36,6 +40,8 @@ const appDir = resolve(e2eDir, "..");
 const distDir = join(appDir, "dist");
 const outputDir = join(e2eDir, "output");
 const coreDir = resolve(e2eDir, "../../../packages/core-wasm");
+
+const CLIP = readFileSync(resolve(e2eDir, "../../../packages/editor/src/testing/fixtures/clip.mp4"));
 
 const activeCases = new Set();
 let corePromise = null;
@@ -538,6 +544,39 @@ async function runCase({ name, mode, executable, deadline }) {
         const texts = await Promise.all(images.map((blob) => blob.text()));
         return texts.some((svg) => svg.includes(">Uno<") && /font-family="Excalifont/.test(svg));
       })()`, "drawing of the official converter", deadline);
+      await assertClean(cdp, monitor, deadline);
+    });
+
+    await step("trim and compress a video", async () => {
+      const selector = '.nchip[data-asset="clip.mp4"]';
+      const staged = `document.querySelector(${JSON.stringify(selector)})?.dataset.staged`;
+      await dropBytes(cdp, "clip.mp4", CLIP, deadline);
+      await waitFor(cdp, `!!${staged}`, "video chip", deadline);
+      const original = await evaluate(cdp, staged, deadline);
+      await openVideoEditor(cdp, selector, deadline);
+      // Between two key frames, so the image has to be encoded again.
+      await moveVideoRange(cdp, 0, 1.5, deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);
+      await waitFor(cdp, `(() => {
+        const video = document.querySelector(".video-editor video");
+        return /Antes:|Before:/.test(document.querySelector(".video-editor .panel").textContent) && video.readyState >= 2 && Math.abs(video.duration - 1.5) < 0.15;
+      })()`, "trimmed video that plays", deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Reemplazar|Replace)$", deadline);
+      await waitFor(cdp, `!document.querySelector(".video-editor") && ${staged} !== ${JSON.stringify(original)}`, "replaced video", deadline);
+      await undo(cdp, deadline);
+      await waitFor(cdp, `${staged} === ${JSON.stringify(original)}`, "undo restores the video", deadline);
+      await openVideoEditor(cdp, selector, deadline);
+      await evaluate(cdp, `(() => {
+        const quality = document.querySelector(".video-editor select");
+        quality.value = "low";
+        quality.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`, deadline, "choosing the quality");
+      await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);
+      // The sample is already tiny, so the answer has to be that it would not get smaller.
+      await waitFor(cdp, `/muy comprimido|heavily compressed/.test(document.querySelector('.video-editor [role="alert"]')?.textContent ?? "")`, "refusal to grow the video", deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Cancelar|Cancel)$", deadline);
+      await clickButton(cdp, ".note-editor", "^(?:Descartar|Discard)$", deadline);
+      await waitFor(cdp, `!document.querySelector(".video-editor") && ${staged} === ${JSON.stringify(original)}`, "unchanged video", deadline);
       await assertClean(cdp, monitor, deadline);
     });
 

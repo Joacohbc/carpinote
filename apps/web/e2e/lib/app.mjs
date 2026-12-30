@@ -348,6 +348,29 @@ export async function dropFile(cdp, name, content, deadline) {
   await evaluate(cdp, transfer("DragEvent", "drop", "dataTransfer", fill), deadline, `dropping ${name}`);
 }
 
+export async function dropBytes(cdp, name, bytes, deadline) {
+  const base64 = Buffer.from(bytes).toString("base64");
+  const fill = `data.items.add(new File([Uint8Array.from(atob("${base64}"), (c) => c.charCodeAt(0))], ${JSON.stringify(name)}));`;
+  await evaluate(cdp, transfer("DragEvent", "drop", "dataTransfer", fill), deadline, `dropping ${name}`);
+}
+
+/** Opens the editor of the video chip under `selector` from the bar of the selected chip. */
+export async function openVideoEditor(cdp, selector, deadline) {
+  await evaluate(cdp, `document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }))`, deadline, "selecting the video");
+  await waitFor(cdp, `[...document.querySelectorAll(".subbar button")].some((button) => /^(?:Editar video|Edit video)$/.test(button.title))`, "edit video action", deadline);
+  await clickButton(cdp, ".subbar", "^(?:Editar video|Edit video)$", deadline);
+  await waitFor(cdp, `document.querySelector(".video-editor video")?.readyState >= 2`, "video editor", deadline);
+}
+
+/** Moves the start (0) or the end (1) of the part to keep. */
+export async function moveVideoRange(cdp, index, seconds, deadline) {
+  await evaluate(cdp, `(() => {
+    const input = document.querySelectorAll('.video-editor input[type="range"]')[${index}];
+    input.value = "${seconds}";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`, deadline, "choosing the part to keep");
+}
+
 export async function pasteText(cdp, text, deadline) {
   const fill = `data.setData("text/plain", ${JSON.stringify(text)});`;
   await evaluate(cdp, transfer("ClipboardEvent", "paste", "clipboardData", fill), deadline, "pasting text");
