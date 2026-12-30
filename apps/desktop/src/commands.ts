@@ -122,6 +122,7 @@ export interface Commands {
   clipboard_write_image: void;
   clipboard_read_image: unknown;
   clipboard_read_text: string;
+  screen_shareable: boolean;
   system_fonts: string[];
   exports_clear: number;
   app_icon_set: void;

@@ -11,6 +11,7 @@ mod export;
 mod fonts;
 mod locale;
 mod resources;
+mod screen;
 mod state;
 mod update;
 #[cfg(target_os = "linux")]
@@ -28,8 +29,9 @@ use commands::{
     draft_save, exports_clear, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
     history_export, history_jump, history_read_doc, history_stage_assets, history_status,
     note_copy_export, note_print, note_save_export, open_url, preferences_read, preferences_write,
-    read_picked_file, read_staged_asset, set_locale, stage_asset, system_fonts, take_pending_open,
-    trash_file, window_close, window_drag, window_minimize, window_state, window_toggle_maximize,
+    read_picked_file, read_staged_asset, screen_shareable, set_locale, stage_asset, system_fonts,
+    take_pending_open, trash_file, window_close, window_drag, window_minimize, window_state,
+    window_toggle_maximize,
 };
 use state::AppState;
 use update::{app_restart, update_check, update_install};
@@ -169,6 +171,7 @@ pub fn run() {
                 .on_navigation(|_webview, url| is_allowed_navigation_url(url))
                 .build(),
         )
+        .on_permission_request(|_webview, kind| screen::permission(kind))
         .manage(state)
         .manage(state::CloseGuard::new())
         .manage(Mutex::new(None::<commands::WindowState>))
@@ -210,6 +213,7 @@ pub fn run() {
             open_url,
             system_fonts,
             take_pending_open,
+            screen_shareable,
             preferences_read,
             preferences_write,
             set_locale,

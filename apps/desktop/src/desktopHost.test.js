@@ -727,3 +727,10 @@ describe("DesktopHost event subscriptions", () => {
     await expect(reading.readAsset("x")).rejects.toThrow(t("se esperaban bytes del host"));
   });
 });
+
+describe("screen recording", () => {
+  it("is offered only when the system can share the screen", () => {
+    expect(makeHost().host.system.recordScreen).toBeUndefined();
+    expect(makeHost({ canRecordScreen: true }).host.system.recordScreen).toBeTypeOf("function");
+  });
+});

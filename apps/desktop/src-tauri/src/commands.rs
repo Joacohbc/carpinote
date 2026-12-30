@@ -657,6 +657,11 @@ pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
 }
 
 #[tauri::command]
+pub async fn screen_shareable() -> bool {
+    crate::screen::is_shareable()
+}
+
+#[tauri::command]
 pub async fn system_fonts() -> Result<Vec<String>, String> {
     blocking(|| Ok(crate::fonts::installed_families())).await
 }

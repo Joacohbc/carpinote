@@ -1,16 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { canRecordScreen, recordScreen } from "@/lib/screenRecorder.ts";
-import { createMemoryStorage } from "@/lib/storage.ts";
-import { createWebHost } from "@/lib/webHost.ts";
+import { canRecordScreen, recordScreen } from "@/video/screenRecorder.ts";
+
+const frames = vi.hoisted(() => ({ recordFrames: vi.fn() }));
+vi.mock("@/video/index.ts", () => frames);
 
 class FakeTrack extends EventTarget {
   stop = vi.fn();
 }
 
-function fakeEnv({ supported = ["video/webm"], failure = null, ...overrides } = {}) {
+function fakeEnv({ supported = ["video/webm"], failure = null, hasSound = true, ...overrides } = {}) {
   const image = new FakeTrack();
   const sound = new FakeTrack();
-  const stream = { getTracks: () => [image, sound], getVideoTracks: () => [image] };
+  const stream = { getTracks: () => [image, sound], getVideoTracks: () => [image], getAudioTracks: () => (hasSound ? [sound] : []) };
   const recorders = [];
   class Recorder extends EventTarget {
     static isTypeSupported = (type) => supported.includes(type);
@@ -37,6 +38,22 @@ function fakeEnv({ supported = ["video/webm"], failure = null, ...overrides } = 
   return { env: { isSecureContext: true, navigator: { mediaDevices: { getDisplayMedia } }, MediaRecorder: Recorder, ...overrides }, image, sound, recorders, getDisplayMedia };
 }
 
+const webKitGtk = (options) => {
+  const fake = fakeEnv(options);
+  fake.env.navigator.userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
+  fake.env.VideoEncoder = class {};
+  return fake;
+};
+
+/** A document whose video gives its first image, or never does. */
+const documentWith = (hasImage) => ({
+  createElement: () => Object.assign(new EventTarget(), {
+    videoWidth: 801,
+    videoHeight: 600,
+    async play() { if (hasImage) this.dispatchEvent(new Event("loadeddata")); },
+  }),
+});
+
 describe("canRecordScreen", () => {
   it("needs a secure context, the browser functions and a format that it can write", () => {
     expect(canRecordScreen(fakeEnv().env)).toBe(true);
@@ -45,10 +62,10 @@ describe("canRecordScreen", () => {
     }
   });
 
-  it("decides whether the host offers it", () => {
-    const hostWith = (env) => createWebHost({ env, storage: createMemoryStorage() });
-    expect(hostWith(fakeEnv().env).system.recordScreen).toBeTypeOf("function");
-    expect(hostWith({ navigator: {} }).system.recordScreen).toBeUndefined();
+  it("needs WebCodecs instead of a MediaRecorder in WebKitGTK", () => {
+    const { env } = webKitGtk();
+    expect(canRecordScreen(env)).toBe(true);
+    expect(canRecordScreen({ ...env, VideoEncoder: undefined })).toBe(false);
   });
 });
 
@@ -94,5 +111,43 @@ describe("recordScreen", () => {
     env.MediaRecorder = class { static isTypeSupported = () => true; constructor() { throw new Error("unsupported"); } };
     await expect(recordScreen(env)).rejects.toThrow("unsupported");
     expect(image.stop).toHaveBeenCalled();
+  });
+
+  it("does not ask for a sound codec without sound", async () => {
+    const supported = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1.42E01E"];
+    const { env, recorders } = fakeEnv({ supported, hasSound: false });
+    await recordScreen(env);
+    expect(recorders[0].mimeType).toBe("video/mp4;codecs=avc1.42E01E");
+  });
+
+  it("fails at the start when the shared screen gives no image", async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, image, recorders } = fakeEnv({ document: documentWith(false) });
+      const result = expect(recordScreen(env)).rejects.toThrow("no image");
+      await vi.advanceTimersByTimeAsync(5000);
+      await result;
+      expect([image.stop.mock.calls.length, recorders.length]).toEqual([1, 0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("encodes the image itself in WebKitGTK", async () => {
+    const file = { extension: "mp4", blob: new Blob(["video"]) };
+    let end;
+    const recorder = { ended: new Promise((resolve) => { end = resolve; }), stop: vi.fn(() => end()), file: async () => file };
+    frames.recordFrames.mockResolvedValue(recorder);
+    const { env, image, recorders } = webKitGtk({ document: documentWith(true) });
+    const recording = await recordScreen(env);
+    expect(frames.recordFrames).toHaveBeenCalledWith(image, { width: 801, height: 600 });
+    expect(await recording.stop()).toBe(file);
+    expect([recorders.length, image.stop.mock.calls.length > 0]).toEqual([0, true]);
+  });
+
+  it("understands how WebKitGTK reports a closed picker", async () => {
+    const failure = new DOMException("Invalid constraint", "OverconstrainedError");
+    expect(await recordScreen(webKitGtk({ failure }).env)).toBeNull();
+    await expect(recordScreen(fakeEnv({ failure }).env)).rejects.toThrow("Invalid constraint");
   });
 });

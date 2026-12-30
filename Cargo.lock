@@ -325,6 +325,7 @@ dependencies = [
  "dirs",
  "fontdb",
  "fs4",
+ "gio",
  "gix-hash",
  "libc",
  "serde",

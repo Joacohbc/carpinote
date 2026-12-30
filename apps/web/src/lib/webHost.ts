@@ -3,7 +3,7 @@
 import { createFontLister } from "@/lib/fonts.ts";
 import { checkArchiveSize, limits as wasmLimits } from "carpinote-core-wasm";
 import type { MemoryCeilings } from "carpinote-core-wasm";
-import { getLang, normalizeLinkTarget, t } from "carpinote-editor";
+import { canRecordScreen, getLang, normalizeLinkTarget, recordScreen, t } from "carpinote-editor";
 import type {
   ClipboardImage,
   ConfirmRequest,
@@ -26,7 +26,6 @@ import {
 } from "@/lib/fsAccess.ts";
 import type { OpenedFile } from "@/lib/fsAccess.ts";
 import { extensionFromMime, stagedNameFor } from "@/lib/names.ts";
-import { canRecordScreen, recordScreen } from "@/lib/screenRecorder.ts";
 import { openWebStorage } from "@/lib/storage.ts";
 import type { WebStorage } from "@/lib/storage.ts";
 

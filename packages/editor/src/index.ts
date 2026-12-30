@@ -17,6 +17,7 @@ export { followTheme } from "@/preferences/themes.ts";
 export { createMemoryHost, createFakeHistory } from "@/testing/memoryHost.ts";
 export { hydrateDocJson, serializeDocJson, parseMetaJson, isReadOnlyVersion } from "@/document/docJson.ts";
 export { thresholdWarnings as modelThresholdWarnings } from "@/document/formatLimits.ts";
+export { canRecordScreen, recordScreen } from "@/video/screenRecorder.ts";
 export { normalizeLinkTarget } from "@/document/links.ts";
 export { serializeToMarkdown, parseMarkdownToBlocks } from "@/document/markdown.ts";
 

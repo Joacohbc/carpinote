@@ -10,7 +10,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { Event as TauriEvent } from "@tauri-apps/api/event";
-import { createPreferences, fileNameOf, normalizeLinkTarget, t, translateError, translateMessage } from "carpinote-editor";
+import { createPreferences, fileNameOf, normalizeLinkTarget, recordScreen, t, translateError, translateMessage } from "carpinote-editor";
 import type {
   AppIcon,
   CheckpointRequest,
@@ -73,6 +73,8 @@ export interface DesktopHostOptions {
   translate?: Translate;
   platform?: Platform;
   lang?: Language;
+  /** Whether the system and the webview can record the screen; asked before the host exists. */
+  canRecordScreen?: boolean;
 }
 
 export interface DesktopHostFeatures extends NoteHostFeatures {
@@ -342,6 +344,7 @@ export function createDesktopHost({
   invoke: invokeCommand = tauriInvoke,
   listen = tauriListen,
   translate = t,
+  canRecordScreen: canRecord = false,
   platform = detectPlatform(),
   lang = "es",
 }: DesktopHostOptions = {}): DesktopHost {
@@ -762,6 +765,7 @@ export function createDesktopHost({
     async print() {
       await invoke("note_print");
     },
+    ...(canRecord ? { recordScreen: () => recordScreen(globalThis) } : {}),
     clearExports: () => invoke("exports_clear"),
     async readNotices() {
       const response = await fetch("./THIRD_PARTY_NOTICES.txt");
