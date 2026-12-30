@@ -438,6 +438,9 @@ describe("NoteEditor with a memory NoteHost", () => {
       expect(await labels({ onEditDiagram() {}, onConvertDiagram() {} })).toEqual(["Copiar imagen", "Abrir", "Editar diagrama", "Convertir a Excalidraw"]);
       expect(await labels({ onConvertDiagram() {}, readOnly: true })).toEqual(["Copiar imagen", "Abrir"]);
       expect(await labels({ onAnnotate() {}, readOnly: true })).toEqual(["Copiar imagen", "Abrir"]);
+      const video = { n: 1, media: "video", name: "a.mp4", size: 1, files: [], top: 1 };
+      expect(await labels({ item: video, onAnnotate() {}, onEditVideo() {} })).toEqual(["Abrir", "Editar video"]);
+      expect(await labels({ item: video, onEditVideo() {}, readOnly: true })).toEqual(["Abrir"]);
     });
   });
 

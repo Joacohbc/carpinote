@@ -1563,6 +1563,7 @@
       onCopyImage={canCopyImage() ? () => copyImage(preview) : null}
       onOpen={() => editorRef?.openChip((preview as EditorPreview).el as HTMLElement)}
       onAnnotate={preview.extra?.diagram ? null : () => annotate(preview)}
+      onEditVideo={isEditableVideo(preview) ? () => editVideo(preview) : null}
       onEditDiagram={isEditableDiagram(preview) ? () => editDiagram(preview) : null}
       onConvertDiagram={mermaidCode(preview.extra) !== null ? () => convertDiagram(preview) : null}
       onHoverStart={() => editorRef?.holdPreview()}

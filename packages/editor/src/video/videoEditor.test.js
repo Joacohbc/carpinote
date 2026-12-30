@@ -190,6 +190,16 @@ it("warns about a video that cannot be read", async () => {
   expect(note.target.querySelector(".video-editor")).toBeNull();
 });
 
+it("opens from the preview card of the video", async () => {
+  const note = await insertVideo();
+  vi.spyOn(chipOf(note.target), "matches").mockReturnValue(true);
+  chipOf(note.target).dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  const card = await waitFor(() => note.target.querySelector(".preview"), "preview");
+  expect(button(card, "Abrir")).toBeDefined();
+  button(card, "Editar video").click();
+  await waitFor(() => note.target.querySelector(".video-editor"), "video editor");
+});
+
 it("does not open over another editor that opened meanwhile", async () => {
   let describe;
   convert.describeVideo.mockReturnValue(new Promise((resolve) => { describe = resolve; }));
