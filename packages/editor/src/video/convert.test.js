@@ -42,6 +42,14 @@ describe("convertVideo without encoders", () => {
     expect((await contentOf(blob)).frames).toBe(20);
   });
 
+  it("copies from a cut inside a key frame, but not from a frame that follows it", async () => {
+    // Each frame lasts a tenth of a second.
+    const inside = await trim(clip(), { start: 1.05, end: 2 });
+    expect(inside.start).toBe(1.05);
+    expect((await contentOf(inside.blob)).seconds).toBeCloseTo(0.95, 1);
+    expect((await trim(clip(), { start: 1.12, end: 2 })).start).toBe(1);
+  });
+
   it("shortens with the timeline, and refuses what needs an encoder", async () => {
     const piece = (start, end, removed = false) => ({ start, end, removed });
     const edit = { marks: [], crop: null, quality: "original" };
@@ -91,6 +99,21 @@ describe("what a cut must not leave in the file", () => {
   const open = (blob) => new Input({ source: new BlobSource(blob), formats: [MP4] });
   const firstTimes = async (blob) => Promise.all((await open(blob).getTracks()).map((track) => track.getFirstTimestamp()));
 
+  it("keeps no block of sound that has something of what was removed", async () => {
+    const soundIn = async (blob) => {
+      const blocks = [];
+      for await (const { timestamp, duration, data } of new EncodedPacketSink(await open(blob).getPrimaryAudioTrack()).packets()) blocks.push({ timestamp, duration, data: Buffer.from(data).toString("hex") });
+      return blocks;
+    };
+    const inside = (await soundIn(clip())).filter(({ timestamp, duration }) => timestamp >= 1 && timestamp + duration <= 2);
+    const { blob } = await trim(clip(), { start: 1, end: 2 });
+    const kept = await soundIn(blob);
+    expect(kept.length).toBeGreaterThan(10);
+    expect(kept.map(({ data }) => data)).toEqual(inside.map(({ data }) => data));
+    // In sync with the image.
+    expect(kept[0].timestamp).toBeCloseTo(inside[0].timestamp - 1, 2);
+  });
+
   it("removes the tags, which can hold the location or a cover", async () => {
     const target = new BufferTarget();
     const tags = { comment: "secret place", images: [{ data: new TextEncoder().encode("secret cover"), mimeType: "image/jpeg", kind: "coverFront" }] };
@@ -109,9 +132,9 @@ describe("what a cut must not leave in the file", () => {
     const view = new DataView(bytes.buffer);
     expect(view.getUint32(table + 4)).toBe(11);
     view.setUint32(table + 4, 16);
-    const { blob, start } = await trim(new Blob([bytes]), { start: 1.5, end: 3 });
+    const { blob, start } = await trim(new Blob([bytes]), { start: 1.5, end: 2.5 });
     expect(start).toBe(0);
-    expect(Math.min(...await firstTimes(blob))).toBeGreaterThan(-0.15);
+    expect(Math.min(...await firstTimes(blob))).toBeGreaterThan(-0.002);
   });
 
   it("refuses a second image that can only start earlier", async () => {
@@ -132,7 +155,7 @@ describe("what a cut must not leave in the file", () => {
     };
     await Promise.all([write(sources[0], packets), write(sources[1], slow)]);
     await output.finalize();
-    await expect(trim(new Blob([target.buffer]), { start: 2, end: 3 })).rejects.toMatchObject({ reason: "unsupported" });
+    await expect(trim(new Blob([target.buffer]), { start: 2, end: 3 })).rejects.toMatchObject({ reason: "invalid" });
   });
 });
 

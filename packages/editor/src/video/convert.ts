@@ -21,13 +21,13 @@ import { extensionOf, mimeFor } from "@/assets/media.ts";
 import { QUALITY_FACTORS } from "@/video/source.ts";
 import type { TimeRange, VideoQuality } from "@/video/source.ts";
 
-/** How far a cut can be from the requested time before the video has to be encoded again. */
-const CUT_TOLERANCE_SECONDS = 0.05;
 /**
  * How much the whole video may move to keep its sound without encoding it. A block of sound lasts up to
  * 128 ms at 8 kHz; sound and image move together, so they stay in sync.
  */
 const SHIFT_TOLERANCE_SECONDS = 0.15;
+/** Containers round the times to thousandths. */
+const ROUNDING_SECONDS = 0.002;
 /** Packets and frames do not end exactly at the requested time. */
 const DURATION_TOLERANCE_SECONDS = 0.5;
 /** Below 128 kb/s a small H.264 video gets the level 1b, which Chrome refuses to play. */
@@ -130,7 +130,7 @@ export async function checkVideo(result: Blob, seconds: number, { tracks: expect
     if (isTrimmed) {
       const starts = await Promise.all(tracks.map((track) => track.getFirstTimestamp()));
       // Players skip what comes before zero, but it would still be in the file.
-      if (starts.some((start) => start < -SHIFT_TOLERANCE_SECONDS)) throw new VideoError("invalid");
+      if (starts.some((start) => start < -ROUNDING_SECONDS)) throw new VideoError("invalid");
     }
     if (!isEncoded) return;
     const track = await firstVideoTrack(after);
@@ -203,8 +203,10 @@ export interface ConvertedVideo {
 
 function planFor(blob: Blob, name: string, { range, quality }: VideoRequest, signal?: AbortSignal) {
   return reading(blob, async (track, input) => {
-    const key = await new EncodedPacketSink(track).getKeyPacket(range.start, { verifyKeyPackets: true });
-    const isAtKeyFrame = !key || Math.abs(range.start - key.timestamp) <= CUT_TOLERANCE_SECONDS;
+    const sink = new EncodedPacketSink(track);
+    const [key, shown] = await Promise.all([sink.getKeyPacket(range.start, { verifyKeyPackets: true }), sink.getPacket(range.start)]);
+    // Any frame between the key one and the cut is part of what was removed.
+    const isAtKeyFrame = !key || key.timestamp === shown?.timestamp;
     const mustEncode = quality !== "original" || !isAtKeyFrame;
     const encoding = mustEncode ? await encodingOf(track, name, quality) : null;
     return { encoding, keyFrame: Math.max(0, key?.timestamp ?? 0), isAtKeyFrame, duration: await input.computeDuration() };
@@ -220,19 +222,21 @@ export async function convertVideo(blob: Blob, name: string, request: VideoReque
   const { encoding, keyFrame, isAtKeyFrame, duration } = await planFor(blob, name, request, options.signal);
   options.signal?.throwIfAborted();
   if (quality !== "original" && !encoding) throw new VideoError("unsupported");
-  const start = encoding ? range.start : keyFrame;
+  const start = encoding || isAtKeyFrame ? range.start : keyFrame;
+  const isCut = start > 0 || range.end < duration;
   const result = await run(blob, name, {
     trim: { start, end: range.end },
     // Only the image is ever encoded again: not every engine can write the sound of an MP4.
     // A track that can only start earlier is discarded, and then the whole video is refused.
-    copy: { mode: encoding ? "preferred" : "forced", shiftTolerance: SHIFT_TOLERANCE_SECONDS, boundaryTolerance: SHIFT_TOLERANCE_SECONDS },
+    // By default a copied sound brings some of what was before the cut, to decode better.
+    copy: { mode: encoding ? "preferred" : "forced", boundaryPolicy: isCut ? "shrink" : "expand", shiftTolerance: SHIFT_TOLERANCE_SECONDS, boundaryTolerance: SHIFT_TOLERANCE_SECONDS },
     ...(encoding ? { video: { ...encoding, forceTranscode: true } } : {}),
   }, options);
   options.signal?.throwIfAborted();
-  await checkVideo(result, range.end - start, { tracks: await countTracks(blob), isEncoded: Boolean(encoding), isTrimmed: true });
+  await checkVideo(result, range.end - start, { tracks: await countTracks(blob), isEncoded: Boolean(encoding), isTrimmed: isCut });
   options.signal?.throwIfAborted();
   if (!isWorthIt(blob, result, (range.end - start) / duration, quality)) throw new VideoError("notSmaller");
-  return { blob: result, start: isAtKeyFrame ? range.start : start };
+  return { blob: result, start };
 }
 
 /** Browsers write recordings without their length or an index; writing them again adds both. */

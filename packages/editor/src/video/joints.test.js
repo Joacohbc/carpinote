@@ -26,9 +26,11 @@ it("times the frames that cross the edges of a part", () => {
   expect(near(frameTiming(place, { timestamp: 7.9, duration: 0.05 }, 7.95))).toEqual([3.9, 0.1]);
 });
 
-it("gives each compressed block of sound to one part only", () => {
-  const block = { timestamp: 0.99, duration: 0.04 };
-  expect([part(0, 1), part(1, 2)].map((range) => belongsTo(range, block))).toEqual([false, true]);
+it("keeps no compressed sound that touches what was removed", () => {
+  const fits = (timestamp, isLastPart = false) => belongsTo(part(1, 2), { timestamp, duration: 0.04 }, isLastPart);
+  expect([0.99, 1, 1.5, 1.92, 1.95, 1.99].map((time) => fits(time))).toEqual([false, true, true, true, false, false]);
+  // Nothing follows the last part, so nothing is mixed with its last block.
+  expect([1.95, 1.99].map((time) => fits(time, true))).toEqual([true, false]);
 });
 
 it("cuts uncompressed sound at the exact sample", () => {

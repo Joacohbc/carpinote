@@ -38,10 +38,13 @@ export function frameTiming({ start, end, offset }: Placed<TimeRange>, frame: Ti
   return { timestamp: offset + from - start, duration: Math.max(0, (next >= until - EPSILON ? end : next) - from) };
 }
 
-/** Whether a compressed block goes in the part: the one that has most of it, so none is repeated or lost. */
-export function belongsTo({ start, end }: TimeRange, { timestamp, duration }: Timing): boolean {
-  const middle = timestamp + duration / 2;
-  return middle >= start && middle < end;
+/**
+ * Whether a compressed block goes in the part: only when nothing of it comes from what was removed. Its data
+ * also reaches the time of the next block, which a decoder mixes with whatever follows, so the last one before
+ * another part needs that room too. What is left out is an instant of silence.
+ */
+export function belongsTo({ start, end }: TimeRange, { timestamp, duration }: Timing, isLastPart: boolean): boolean {
+  return timestamp >= start - EPSILON && timestamp + duration * (isLastPart ? 1 : 2) <= end + EPSILON;
 }
 
 /** Bytes of an uncompressed block inside the part: these blocks can last long, but can be cut anywhere. */

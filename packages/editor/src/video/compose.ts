@@ -96,7 +96,7 @@ async function* soundOf(track: InputAudioTrack, codec: string, parts: readonly P
       if (isUncompressed) {
         const cut = cutSamples(part, packet, packet.data.length, sampleRate);
         if (cut) yield packet.clone({ data: packet.data.slice(cut.from, cut.to), timestamp: place(cut.timestamp), duration: cut.duration });
-      } else if (belongsTo(part, packet)) yield packet.clone({ timestamp: place(packet.timestamp) });
+      } else if (belongsTo(part, packet, part === parts.at(-1))) yield packet.clone({ timestamp: place(packet.timestamp) });
     }
   }
 }
