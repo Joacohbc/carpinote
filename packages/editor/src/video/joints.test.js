@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { belongsTo, cutSamples, frameTiming, imageEnd, placed } from "@/video/joints.ts";
+import { belongsTo, cutSamples, frameTiming, imageEnd, markSlices, placed } from "@/video/joints.ts";
 
 const part = (start, end) => ({ start, end });
 
@@ -36,4 +36,18 @@ it("cuts uncompressed sound at the exact sample", () => {
   expect(cutSamples(part(1.2, 1.3), block, 2000, 1000)).toEqual({ from: 800, to: 1200, timestamp: 1.2, duration: 0.1 });
   expect(cutSamples(part(0, 9), block, 2000, 1000)).toMatchObject({ from: 0, to: 2000, timestamp: 1 });
   expect(cutSamples(part(2, 3), block, 2000, 1000)).toBeNull();
+});
+
+it("splits a long frame where a mark appears and disappears", () => {
+  const mark = part(2, 4);
+  expect(markSlices(part(0, 10), [mark])).toEqual([{ start: 0, end: 2, marks: [] }, { start: 2, end: 4, marks: [mark] }, { start: 4, end: 10, marks: [] }]);
+  const other = part(3, 20);
+  expect(markSlices(part(0, 10), [mark, other]).map(({ start, marks }) => [start, marks.length])).toEqual([[0, 0], [2, 1], [3, 2], [4, 1]]);
+});
+
+it("covers the whole of a short frame in which a mark starts or ends", () => {
+  const frame = part(1, 1.033);
+  expect(markSlices(frame, [part(1.02, 3)])).toEqual([{ ...frame, marks: [part(1.02, 3)] }]);
+  expect(markSlices(frame, [part(0, 1.01)])).toEqual([{ ...frame, marks: [part(0, 1.01)] }]);
+  expect(markSlices(frame, [part(0, 1), part(1.033, 3)])).toEqual([{ ...frame, marks: [] }]);
 });

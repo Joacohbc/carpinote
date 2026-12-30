@@ -7,17 +7,17 @@
   import Icon from "@/ui/Icon.svelte";
   import IconButton from "@/ui/IconButton.svelte";
   import { keepFocusInside } from "@/ui/focus.ts";
-  import { createVideo, drawMarks } from "@/video/compose.ts";
+  import { createVideo, drawMark } from "@/video/compose.ts";
   import { VideoError } from "@/video/convert.ts";
-  import { formatTime } from "@/video/source.ts";
-  import { changesVideo, cropOf, isUsableCrop, keepOneSide, nextKept, secondsOf, segmentAt, splitAt, toggleRemoved, untouched } from "@/video/timeline.ts";
+  import { MIN_SECONDS, formatTime } from "@/video/source.ts";
+  import { changesVideo, cropOf, isUsableCrop, keepOneSide, lanesOf, marksAt, newMarkRange, nextKept, secondsOf, segmentAt, shiftedMark, splitAt, toggleRemoved, untouched } from "@/video/timeline.ts";
   import type { ImageEdit } from "@/annotate/edits.ts";
   import type { Layer } from "@/annotate/layers.ts";
   import type { AnnotateToolId } from "@/annotate/tools.ts";
   import type { Translate } from "@/host.ts";
   import type { Shortcuts } from "@/preferences/shortcuts.ts";
   import type { VideoQuality } from "@/video/source.ts";
-  import type { Segment, VideoEdit } from "@/video/timeline.ts";
+  import type { Mark, MarkPart, Segment, VideoEdit } from "@/video/timeline.ts";
 
   interface Result {
     blob: Blob;
@@ -25,13 +25,21 @@
     start: number;
   }
 
-  /** The frame being drawn on, for the marks of a segment or for the crop of the whole video. */
+  /** The frame being drawn on, for a mark or for the crop of the whole video. */
   interface Drawing {
-    kind: "marks" | "crop";
-    segment: number;
+    /** Null while cropping. */
+    mark: Mark | null;
     image: HTMLCanvasElement;
     layers: Layer[];
     edits: ImageEdit[];
+  }
+
+  /** A mark being moved with the pointer; the history only gets where it ends. */
+  interface MarkDrag {
+    mark: Mark;
+    moved: Mark;
+    part: MarkPart;
+    x: number;
   }
 
   interface Props {
@@ -54,7 +62,9 @@
 
   const MARK_TOOLS: readonly AnnotateToolId[] = ["line", "arrow", "rect", "pen", "text", "number", "pixelate", "erase", "pick"];
   const CROP_TOOLS: readonly AnnotateToolId[] = ["crop"];
+  const EDGES: readonly MarkPart[] = ["start", "end"];
   const STEP_SECONDS = 0.1;
+  const LANE_PIXELS = 26;
 
   // The editor mounts once per video, so its props are only read as initial values.
   // svelte-ignore state_referenced_locally
@@ -66,6 +76,9 @@
   let edit = $state.raw<VideoEdit>(history.state);
   let undoable = $state({ canUndo: false, canRedo: false });
   let drawing = $state.raw<Drawing | null>(null);
+  let selectedId = $state<number | null>(null);
+  let drag = $state.raw<MarkDrag | null>(null);
+  let lanesBox = $state<HTMLDivElement>();
   let isDrawn = false;
   let isOpening = false;
   let result = $state.raw<Result | null>(null);
@@ -84,6 +97,11 @@
   const qualities = $derived<[VideoQuality, string][]>([["original", t("Original")], ["high", t("Alta")], ["medium", t("Media")], ["low", t("Baja")]]);
   const index = $derived(segmentAt(edit.segments, current));
   const segment = $derived(edit.segments[index]);
+  const marks = $derived(edit.marks.map((mark) => (mark.id === drag?.mark.id ? drag.moved : mark)));
+  const shown = $derived(marksAt(marks, current));
+  const selected = $derived(marks.find(({ id }) => id === selectedId) ?? null);
+  /** Rows do not change while a mark is dragged, or it would jump under the pointer. */
+  const lanes = $derived(lanesOf(edit.marks));
   const canToggle = $derived(toggleRemoved(edit.segments, index) !== edit.segments);
   const canSplit = $derived(splitAt(edit.segments, current) !== edit.segments);
   const canStart = $derived(keepOneSide(edit.segments, current, "after") !== edit.segments);
@@ -101,7 +119,7 @@
   });
 
   $effect(() => {
-    void [edit, index, overlay];
+    void [edit, index, overlay, shown.map(({ id }) => id).join()];
     drawOverlay();
   });
 
@@ -113,7 +131,7 @@
   /** The focused control can disappear or be disabled, and then no key would reach the dialog. */
   async function keepFocus(): Promise<void> {
     await tick();
-    if (!document.activeElement?.matches(".video-editor :is(select, input)")) dialog?.focus();
+    if (!document.activeElement?.matches(".video-editor :is(select, input, .lanes *)")) dialog?.focus();
   }
 
   function refresh(): void {
@@ -125,7 +143,7 @@
   }
 
   function change(next: Partial<VideoEdit>): void {
-    if (next.segments === edit.segments) return;
+    if (next.segments === edit.segments || next.marks === edit.marks) return;
     history.push({ ...edit, ...next });
     refresh();
   }
@@ -147,11 +165,9 @@
     const { videoWidth: width, videoHeight: height } = player;
     if (overlay.width !== width || overlay.height !== height) Object.assign(overlay, { width, height });
     context.clearRect(0, 0, width, height);
-    if (segment.marks) {
-      // The pixelated areas need the image itself.
-      if (segment.marks.edits.length) context.drawImage(player, 0, 0, width, height);
-      drawMarks(overlay, segment.marks);
-    }
+    // The pixelated areas need the image itself.
+    if (shown.some(({ edits }) => edits.length)) context.drawImage(player, 0, 0, width, height);
+    for (const mark of shown) drawMark(overlay, mark);
     if (!edit.crop && !segment.removed) return;
     context.save();
     context.globalAlpha = 0.7;
@@ -177,7 +193,7 @@
     const next = nextKept(edit.segments, current);
     if (next === null) player.pause();
     else if (next - current > 0.01) player.currentTime = next;
-    if (segment.marks?.edits.length) drawOverlay();
+    if (shown.some(({ edits }) => edits.length)) drawOverlay();
     frame = requestAnimationFrame(follow);
   }
 
@@ -206,40 +222,114 @@
     change({ segments: keepOneSide(edit.segments, current, side) });
   }
 
-  /** Opens once the frame under the cursor is on screen. */
-  async function draw(kind: Drawing["kind"]): Promise<void> {
+  /** The frame under the cursor, once it is on screen, or null when something else happened meanwhile. */
+  async function currentFrame(): Promise<HTMLCanvasElement | null> {
     const video = player;
-    if (!video || isOpening || (kind === "marks" && segment.removed)) return;
+    if (!video || isOpening) return null;
     video.pause();
     isOpening = true;
     for (let i = 0; i < 50 && (video.seeking || video.readyState < 2); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
     isOpening = false;
-    if (video !== player || drawing || isWorking) return;
+    if (video !== player || drawing || isWorking) return null;
     if (!video.videoWidth || video.seeking || video.readyState < 2) {
       error = t("No se pudo abrir el video");
-      return;
+      return null;
     }
     const image = Object.assign(document.createElement("canvas"), { width: video.videoWidth, height: video.videoHeight });
     image.getContext("2d")?.drawImage(video, 0, 0, image.width, image.height);
-    const marks = segment.marks ?? { layers: [], edits: [] };
-    const crop: ImageEdit[] = edit.crop ? [{ type: "crop", ...edit.crop }] : [];
-    drawing = { kind, segment: index, image, layers: kind === "marks" ? [...marks.layers] : [], edits: kind === "marks" ? [...marks.edits] : crop };
+    return image;
+  }
+
+  async function drawOn(mark: Mark): Promise<void> {
+    if (!marksAt([mark], current).length) seek(mark.start);
+    const image = await currentFrame();
+    if (!image) return;
+    for (const other of shown) if (other.id !== mark.id) drawMark(image, other);
+    drawing = { mark, image, layers: [...mark.layers], edits: [...mark.edits] };
+    isDrawn = false;
+  }
+
+  function addMark(): void {
+    if (segment.removed) return;
+    const id = 1 + Math.max(0, ...edit.marks.map((mark) => mark.id));
+    void drawOn({ id, ...newMarkRange(current, duration), layers: [], edits: [] });
+  }
+
+  async function cropImage(): Promise<void> {
+    const image = await currentFrame();
+    if (!image) return;
+    drawing = { mark: null, image, layers: [], edits: edit.crop ? [{ type: "crop", ...edit.crop }] : [] };
     isDrawn = false;
   }
 
   function applyDrawing({ layers, edits }: { layers: Layer[]; edits: ImageEdit[] }, isDirty: boolean): void {
-    const { kind, segment: at } = drawing as Drawing;
+    const { mark } = drawing as Drawing;
     drawing = null;
     if (!isDirty) return void keepFocus();
-    if (kind === "marks") {
-      const marks = layers.length || edits.length ? { layers, edits } : null;
-      return change({ segments: edit.segments.with(at, { ...edit.segments[at], marks }) });
+    if (mark) {
+      if (!layers.length && !edits.length) return removeMark(mark.id);
+      selectedId = mark.id;
+      return replaceMark({ ...mark, layers, edits });
     }
     const crop = cropOf(edits);
     if (isUsableCrop(crop)) return change({ crop });
     onDirty(history.dirty);
     error = t("Esa zona es demasiado pequeña para un video.");
     void keepFocus();
+  }
+
+  function replaceMark(mark: Mark): void {
+    const at = edit.marks.findIndex(({ id }) => id === mark.id);
+    change({ marks: at < 0 ? [...edit.marks, mark] : edit.marks.with(at, mark) });
+  }
+
+  function removeMark(id: number): void {
+    const rest = edit.marks.filter((mark) => mark.id !== id);
+    if (rest.length === edit.marks.length) return;
+    selectedId = null;
+    change({ marks: rest });
+  }
+
+  function shiftMark(mark: Mark, part: MarkPart, seconds: number): void {
+    const moved = shiftedMark(mark, part, seconds, duration);
+    if (moved.start === mark.start && moved.end === mark.end) return;
+    replaceMark(moved);
+    showEdge(moved, part);
+  }
+
+  /** The video shows the moment that is being chosen. The end is the first one without the mark. */
+  const showEdge = (mark: Mark, part: MarkPart): void => seek(part === "end" ? mark.end : mark.start);
+
+  function onMarkDown(event: PointerEvent & { currentTarget: HTMLElement }, mark: Mark, part: MarkPart): void {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    selectedId = mark.id;
+    drag = { mark, moved: mark, part, x: event.clientX };
+  }
+
+  function onMarkMove(event: PointerEvent): void {
+    if (!drag || !lanesBox) return;
+    const seconds = ((event.clientX - drag.x) / lanesBox.clientWidth) * duration;
+    drag = { ...drag, moved: shiftedMark(drag.mark, drag.part, Math.round(seconds * 20) / 20, duration) };
+    if (drag.moved.start !== drag.mark.start || drag.moved.end !== drag.mark.end) showEdge(drag.moved, drag.part);
+  }
+
+  function onMarkUp(): void {
+    if (!drag) return;
+    const { mark, moved } = drag;
+    drag = null;
+    if (moved.start !== mark.start || moved.end !== mark.end) replaceMark(moved);
+  }
+
+  function onMarkKey(event: KeyboardEvent, mark: Mark, part: MarkPart): void {
+    const by = event.key === "ArrowLeft" ? -STEP_SECONDS : event.key === "ArrowRight" ? STEP_SECONDS : 0;
+    const isDelete = event.key === "Delete" || event.key === "Backspace";
+    if (!by && !isDelete) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isDelete) removeMark(mark.id);
+    else shiftMark(mark, part, by);
   }
 
   async function cancelDrawing(): Promise<void> {
@@ -311,8 +401,8 @@
     switch (event.key.toLowerCase()) {
       case "s": return split;
       case "delete": case "backspace": return toggle;
-      case "m": return () => draw("marks");
-      case "c": return () => draw("crop");
+      case "m": return addMark;
+      case "c": return () => void cropImage();
       default: return null;
     }
   }
@@ -322,6 +412,7 @@
     if (drawing) return;
     if (event.key === "Tab") return keepFocusInside(dialog, event);
     const run = (action: () => void) => { event.preventDefault(); action(); };
+    if (event.key === "Escape" && drag) return run(() => { drag = null; });
     if (event.key === "Escape") return run(cancel);
     const noteAction = activeShortcuts.actionFor(event);
     if (((event.ctrlKey || event.metaKey) && event.key === "Enter") || noteAction === "save") return run(confirm);
@@ -385,8 +476,8 @@
         <button title={t("Quita todo lo posterior al cursor")} disabled={!canFinish} onclick={() => keepSide("before")}>{t("Terminar aquí")}</button>
         {#if canCompress}
           <span class="sep"></span>
-          <IconButton icon="pencil" label={t("Marcar")} title={t("Dibuja encima del trozo donde está el cursor: líneas, flechas, texto o pixelado (M)")} disabled={segment.removed} onclick={() => draw("marks")}>{t("Marcar")}</IconButton>
-          <IconButton icon="crop" label={t("Recortar imagen")} title={t("Deja solo una zona de la imagen en todo el video (C)")} onclick={() => draw("crop")}>{t("Recortar imagen")}</IconButton>
+          <IconButton icon="pencil" label={t("Marcar")} title={t("Dibuja sobre el video desde el cursor: líneas, flechas, texto o pixelado (M)")} disabled={segment.removed} onclick={addMark}>{t("Marcar")}</IconButton>
+          <IconButton icon="crop" label={t("Recortar imagen")} title={t("Deja solo una zona de la imagen en todo el video (C)")} onclick={cropImage}>{t("Recortar imagen")}</IconButton>
         {/if}
         <span class="sep"></span>
         <IconButton icon="undo" label={t("Deshacer")} title={activeShortcuts.title(t("Deshacer"), "undo")} disabled={!undoable.canUndo} onclick={undo} />
@@ -403,12 +494,56 @@
       </div>
       <div class="timeline">
         {#each edit.segments as piece, i (piece.start)}
-          <span class="segment" class:removed={piece.removed} class:current={i === index} style:left={`${(piece.start / duration) * 100}%`} style:width={`${((piece.end - piece.start) / duration) * 100}%`}>
-            {#if piece.marks}<Icon name="pencil" small />{/if}
-          </span>
+          <span class="segment" class:removed={piece.removed} class:current={i === index} style:left={`${(piece.start / duration) * 100}%`} style:width={`${((piece.end - piece.start) / duration) * 100}%`}></span>
         {/each}
         <input type="range" min="0" max={duration} step="0.05" value={current} aria-label={t("Línea de tiempo")} aria-valuetext={positionText(index, segment)} oninput={(e) => seek(e.currentTarget.valueAsNumber)} />
+        {#if marks.length}
+          <div class="lanes" bind:this={lanesBox} style:height={`${(Math.max(...lanes.values()) + 1) * LANE_PIXELS}px`}>
+            {#each marks as mark, i (mark.id)}
+              {@const range = { n: i + 1, start: formatTime(mark.start), end: formatTime(mark.end) }}
+              <div class="mark" class:on={mark.id === selectedId} style:left={`${(mark.start / duration) * 100}%`} style:width={`${((mark.end - mark.start) / duration) * 100}%`} style:top={`${(lanes.get(mark.id) ?? 0) * LANE_PIXELS}px`}>
+                <button
+                  class="body"
+                  aria-label={t("Marca {n}: de {start} a {end}", range)}
+                  title={t("Arrastra para moverla; doble clic para editarla")}
+                  onpointerdown={(e) => onMarkDown(e, mark, "whole")}
+                  onpointermove={onMarkMove}
+                  onpointerup={onMarkUp}
+                  onpointercancel={() => { drag = null; }}
+                  onclick={() => { selectedId = mark.id; }}
+                  ondblclick={() => drawOn(mark)}
+                  onkeydown={(e) => onMarkKey(e, mark, "whole")}
+                ><Icon name="pencil" small />{i + 1}</button>
+                {#each EDGES as part (part)}
+                  <button
+                    class="edge {part}"
+                    aria-label={part === "start" ? t("Cuándo aparece la marca {n}: {start}", range) : t("Cuándo desaparece la marca {n}: {end}", range)}
+                    title={part === "start" ? t("Arrastra para elegir cuándo aparece") : t("Arrastra para elegir cuándo desaparece")}
+                    onpointerdown={(e) => onMarkDown(e, mark, part)}
+                    onpointermove={onMarkMove}
+                    onpointerup={onMarkUp}
+                    onpointercancel={() => { drag = null; }}
+                    onkeydown={(e) => onMarkKey(e, mark, part)}
+                  ></button>
+                {/each}
+              </div>
+            {/each}
+          </div>
+        {/if}
+        <span class="cursor" style:left={`${(current / duration) * 100}%`}></span>
       </div>
+      {#if selected}
+        {@const mark = selected}
+        <div class="row">
+          <span>{t("Marca {n}: de {start} a {end}", { n: marks.indexOf(mark) + 1, start: formatTime(mark.start), end: formatTime(mark.end) })}</span>
+          <span class="sep"></span>
+          <button disabled={current > mark.end - MIN_SECONDS} onclick={() => replaceMark(shiftedMark(mark, "start", current - mark.start, duration))}>{t("Aparece aquí")}</button>
+          <button disabled={current < mark.start + MIN_SECONDS} onclick={() => replaceMark(shiftedMark(mark, "end", current - mark.end, duration))}>{t("Desaparece aquí")}</button>
+          <span class="sep"></span>
+          <IconButton icon="pencil" label={t("Editar marca")} onclick={() => drawOn(mark)}>{t("Editar marca")}</IconButton>
+          <IconButton icon="trash" label={t("Quitar marca")} onclick={() => removeMark(mark.id)}>{t("Quitar marca")}</IconButton>
+        </div>
+      {/if}
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
@@ -419,8 +554,8 @@
       height={drawing.image.height}
       layers={drawing.layers}
       edits={drawing.edits}
-      tools={drawing.kind === "marks" ? MARK_TOOLS : CROP_TOOLS}
-      label={drawing.kind === "marks" ? t("Marcar el video") : t("Recortar imagen")}
+      tools={drawing.mark ? MARK_TOOLS : CROP_TOOLS}
+      label={drawing.mark ? t("Marcar el video") : t("Recortar imagen")}
       isFrame
       {t}
       {shortcuts}
@@ -483,26 +618,36 @@
   .row label { display: flex; align-items: center; gap: 8px; }
   .length { margin: 0 12px 0 auto; font-variant-numeric: tabular-nums; }
   .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--cn-line); }
-  .timeline { position: relative; height: 44px; }
+  .timeline { position: relative; }
   .segment {
     position: absolute;
-    inset-block: 6px;
-    display: grid;
-    place-items: center;
-    color: var(--cn-fg);
+    top: 6px;
+    height: 30px;
     background: var(--cn-bg-selected);
     border: 1px solid var(--cn-line-focus);
     border-radius: var(--cn-radius-ctl);
   }
   .segment.current { border-color: var(--cn-accent); }
   .segment.removed { opacity: 0.45; background: repeating-linear-gradient(45deg, var(--cn-bg) 0 5px, var(--cn-line) 5px 10px); }
-  /* The whole timeline is the slider; its thumb is the cursor. */
-  .timeline input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; outline: none; }
+  /* The whole track is the slider; the cursor line replaces its thumb to reach the marks too. */
+  .timeline input { position: relative; display: block; width: 100%; height: 44px; margin: 0; appearance: none; background: none; cursor: pointer; outline: none; }
   .timeline input::-webkit-slider-runnable-track { height: 100%; background: none; }
-  .timeline input::-webkit-slider-thumb { width: 3px; height: 100%; appearance: none; background: var(--cn-accent); border: 0; border-radius: 2px; }
+  .timeline input::-webkit-slider-thumb { width: 3px; height: 100%; appearance: none; background: none; border: 0; }
   .timeline input::-moz-range-track { height: 100%; background: none; }
-  .timeline input::-moz-range-thumb { width: 3px; height: 100%; background: var(--cn-accent); border: 0; border-radius: 2px; }
-  .timeline:focus-within { outline: 1px solid var(--cn-line-focus); outline-offset: 2px; border-radius: var(--cn-radius-ctl); }
+  .timeline input::-moz-range-thumb { width: 3px; height: 100%; background: none; border: 0; }
+  .cursor { position: absolute; inset-block: 0; width: 3px; margin-left: -1.5px; background: var(--cn-accent); border-radius: 2px; pointer-events: none; }
+  .lanes { position: relative; }
+  .mark { position: absolute; height: 22px; background: var(--cn-bg-selected); border: 1px solid var(--cn-accent); border-radius: var(--cn-radius-ctl); }
+  .mark.on { background: color-mix(in srgb, var(--cn-accent) 35%, var(--cn-bg)); }
+  .mark button { position: absolute; inset-block: 0; height: auto; padding: 0; border-radius: 0; touch-action: none; }
+  .mark .body { inset-inline: 0; display: flex; align-items: center; justify-content: center; gap: 4px; overflow: hidden; color: var(--cn-fg); cursor: grab; }
+  .mark .body:active { cursor: grabbing; }
+  /* Wider than what it shows, and partly outside, so a short mark can still be grabbed. */
+  .mark .edge { width: 12px; cursor: ew-resize; }
+  .mark .edge.start { left: -6px; }
+  .mark .edge.end { right: -6px; }
+  .mark .edge::after { position: absolute; inset-block: 3px; left: 4px; width: 4px; content: ""; background: var(--cn-accent); border-radius: 2px; }
+  .timeline:has(input:focus-visible) { outline: 1px solid var(--cn-line-focus); outline-offset: 2px; border-radius: var(--cn-radius-ctl); }
   progress { width: 100%; accent-color: var(--cn-accent); }
   output { min-width: 5em; color: var(--cn-fg); font-variant-numeric: tabular-nums; }
   .error { margin: 0; color: var(--cn-danger); }

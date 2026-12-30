@@ -7,8 +7,11 @@ import { initCore } from "@/core.ts";
 import NoteEditor from "@/NoteEditor.svelte";
 import { createFakeHistory, createMemoryHost } from "@/testing/memoryHost.ts";
 
-const compose = vi.hoisted(() => ({ createVideo: vi.fn(), drawMarks: vi.fn() }));
+const compose = vi.hoisted(() => ({ createVideo: vi.fn(), drawMark: vi.fn() }));
 vi.mock("@/video/compose.ts", () => compose);
+/** Happy DOM has no canvas to draw on, so the tests apply the drawing themselves. */
+const annotator = vi.hoisted(() => ({ props: null }));
+vi.mock("@/annotate/Annotator.svelte", () => ({ default: (_anchor, props) => { annotator.props = props; } }));
 const convert = vi.hoisted(() => ({
   describeVideo: vi.fn(),
   VideoError: class extends Error {
@@ -54,7 +57,7 @@ async function waitFor(predicate, message) {
 }
 
 const button = (node, label) => [...node.querySelectorAll("button")].find((b) => b.textContent.trim() === label || b.getAttribute("aria-label") === label);
-const piece = (start, end, removed = false) => ({ start, end, removed, marks: null });
+const piece = (start, end, removed = false) => ({ start, end, removed });
 const chipOf = (target) => target.querySelector(".doc .nchip");
 
 async function insertVideo(name = "clip.mp4", options = {}) {
@@ -93,7 +96,7 @@ it("replaces the video in one undoable step and keeps it a video", async () => {
   note.moveStart(2);
   note.moveEnd(5);
   const replace = await createResult(note);
-  expect(compose.createVideo.mock.calls[0][2]).toEqual({ segments: [piece(0, 2, true), piece(2, 5), piece(5, 8, true)], crop: null, quality: "original" });
+  expect(compose.createVideo.mock.calls[0][2]).toEqual({ segments: [piece(0, 2, true), piece(2, 5), piece(5, 8, true)], marks: [], crop: null, quality: "original" });
   expect(chipOf(note.target).dataset.staged).toBe(staged);
   replace.click();
   await waitFor(() => chipOf(note.target).dataset.staged !== staged, "new video");
@@ -117,6 +120,53 @@ it("cuts a piece out of the middle, and undoes and redoes each step", async () =
   note.press("Rehacer");
   await createResult(note);
   expect(compose.createVideo.mock.calls[0][2].segments).toEqual([piece(0, 2), piece(2, 5, true), piece(5, 8)]);
+});
+
+async function addMark(note, seconds) {
+  const video = note.editor.querySelector("video");
+  for (const [name, value] of [["videoWidth", 640], ["videoHeight", 480], ["readyState", 4], ["seeking", false]]) Object.defineProperty(video, name, { value, configurable: true });
+  annotator.props = null;
+  note.seek(seconds);
+  note.press("Marcar");
+  const { onApply, tools } = await waitFor(() => annotator.props, "annotator");
+  expect(tools).toContain("line");
+  onApply({ layers: [{ type: "pen" }], edits: [] }, true);
+  flushSync();
+}
+
+it("gives each mark its own time, which its bar changes", async () => {
+  const note = await openEditor();
+  await addMark(note, 2);
+  await addMark(note, 3);
+  const bars = () => [...note.editor.querySelectorAll(".mark .body")].map((bar) => bar.getAttribute("aria-label"));
+  expect(bars()).toEqual(["Marca 1: de 0:02.0 a 0:05.0", "Marca 2: de 0:03.0 a 0:06.0"]);
+  const [first] = note.editor.querySelectorAll(".mark");
+  const [start, end] = first.querySelectorAll(".edge");
+  // The width of the timeline is 800 pixels for 8 seconds.
+  Object.defineProperty(note.editor.querySelector(".lanes"), "clientWidth", { value: 800 });
+  const drag = (node, pixels) => {
+    node.setPointerCapture = () => {};
+    for (const [type, clientX] of [["pointerdown", 100], ["pointermove", 100 + pixels / 2], ["pointermove", 100 + pixels], ["pointerup", 100 + pixels]]) node.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+    flushSync();
+  };
+  drag(start, -100);
+  drag(end, 200);
+  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:07.0");
+  drag(first.querySelector(".body"), 50);
+  expect(bars()[0]).toBe("Marca 1: de 0:01.5 a 0:07.5");
+  // Each drag is one step.
+  note.press("Deshacer");
+  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:07.0");
+  end.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+  flushSync();
+  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:06.9");
+  note.seek(4);
+  note.press("Desaparece aquí");
+  expect(bars()[0]).toBe("Marca 1: de 0:01.0 a 0:04.0");
+  note.press("Quitar marca");
+  expect(bars()).toEqual(["Marca 1: de 0:03.0 a 0:06.0"]);
+  await createResult(note);
+  expect(compose.createVideo.mock.calls[0][2].marks).toMatchObject([{ start: 3, end: 6, layers: [{ type: "pen" }] }]);
 });
 
 it("works from the keyboard", async () => {
@@ -163,7 +213,7 @@ it("compresses the whole video and shows both sizes before replacing it", async 
   quality.dispatchEvent(new Event("change", { bubbles: true }));
   flushSync();
   await createResult(note);
-  expect(compose.createVideo.mock.calls[0][2]).toEqual({ segments: [piece(0, 8)], crop: null, quality: "low" });
+  expect(compose.createVideo.mock.calls[0][2]).toEqual({ segments: [piece(0, 8)], marks: [], crop: null, quality: "low" });
   expect(note.editor.textContent).toContain("Antes: 1 KB · Ahora: 1 KB");
 });
 

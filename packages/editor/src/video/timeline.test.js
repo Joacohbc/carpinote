@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
-import { changesVideo, cropOf, isUsableCrop, keepOneSide, keptParts, nextKept, secondsOf, segmentAt, splitAt, toggleRemoved, untouched } from "@/video/timeline.ts";
+import { changesVideo, cropOf, isUsableCrop, keepOneSide, keptParts, lanesOf, marksAt, newMarkRange, nextKept, secondsOf, segmentAt, shiftedMark, splitAt, toggleRemoved, untouched } from "@/video/timeline.ts";
 
-const piece = (start, end, removed = false, marks = null) => ({ start, end, removed, marks });
+const piece = (start, end, removed = false) => ({ start, end, removed });
+const mark = (id, start, end) => ({ id, start, end, layers: [], edits: [] });
 const three = [piece(0, 2), piece(2, 5, true), piece(5, 8)];
 
 it("cuts the piece under the cursor, never into one too short to see", () => {
@@ -9,11 +10,6 @@ it("cuts the piece under the cursor, never into one too short to see", () => {
   expect(splitAt(segments, 3)).toEqual([piece(0, 3), piece(3, 8)]);
   for (const time of [0, 0.05, 7.95, 8]) expect(splitAt(segments, time)).toBe(segments);
   expect([0, 2, 4.9, 5, 8, 9].map((time) => segmentAt(three, time))).toEqual([0, 1, 1, 2, 2, 2]);
-});
-
-it("keeps the marks in both pieces when it cuts a marked one", () => {
-  const marks = { layers: [], edits: [] };
-  expect(splitAt([piece(0, 8, false, marks)], 3).map((segment) => segment.marks)).toEqual([marks, marks]);
 });
 
 it("removes and restores pieces, but never the last one", () => {
@@ -41,10 +37,28 @@ it("keeps one side of the cursor", () => {
   expect(keepOneSide(three, 4, "after")).toEqual([piece(0, 2, true), piece(2, 4, true), piece(4, 5), piece(5, 8)]);
 });
 
-it("joins what no removal or mark separates", () => {
-  const marks = { layers: [], edits: [] };
+it("joins what no removal separates", () => {
   expect(keptParts(three)).toEqual([piece(0, 2), piece(5, 8)]);
-  expect(keptParts([piece(0, 2), piece(2, 5), piece(5, 8, false, marks)])).toEqual([piece(0, 5), piece(5, 8, false, marks)]);
+  expect(keptParts([piece(0, 2), piece(2, 5), piece(5, 8)])).toEqual([piece(0, 8)]);
+});
+
+it("shows a new mark from the cursor, and only while it lasts", () => {
+  expect(newMarkRange(2, 8)).toEqual({ start: 2, end: 5 });
+  expect(newMarkRange(7, 8)).toEqual({ start: 7, end: 8 });
+  expect(newMarkRange(8, 8)).toEqual({ start: 7.9, end: 8 });
+  expect(newMarkRange(0, 0.05)).toEqual({ start: 0, end: 0.05 });
+  expect([1.9, 2, 4.9, 5].map((time) => marksAt([mark(1, 2, 5)], time).length)).toEqual([0, 1, 1, 0]);
+});
+
+it("moves a mark or one of its ends without leaving the video or turning it around", () => {
+  const range = (part, seconds) => { const { start, end } = shiftedMark(mark(1, 2, 5), part, seconds, 8); return [start, end]; };
+  expect([range("start", 1), range("start", -9), range("start", 9)]).toEqual([[3, 5], [0, 5], [4.9, 5]]);
+  expect([range("end", 1), range("end", 9), range("end", -9)]).toEqual([[2, 6], [2, 8], [2, 2.1]]);
+  expect([range("whole", 1), range("whole", 9), range("whole", -9)]).toEqual([[3, 6], [5, 8], [0, 3]]);
+});
+
+it("puts the marks that share some time in different rows", () => {
+  expect([...lanesOf([mark(1, 0, 4), mark(2, 3, 5), mark(3, 4, 6)])]).toEqual([[1, 0], [2, 1], [3, 0]]);
 });
 
 it("plays over what was removed", () => {
@@ -55,7 +69,7 @@ it("plays over what was removed", () => {
 it("knows when there is something to create", () => {
   const edit = untouched(8);
   expect(changesVideo({ ...edit, segments: splitAt(edit.segments, 3) })).toBe(false);
-  for (const change of [{ quality: "low" }, { crop: { x: 0, y: 0, w: 64, h: 64 } }, { segments: three }, { segments: [piece(0, 8, false, { layers: [], edits: [] })] }]) {
+  for (const change of [{ quality: "low" }, { crop: { x: 0, y: 0, w: 64, h: 64 } }, { segments: three }, { marks: [mark(1, 0, 3)] }]) {
     expect(changesVideo({ ...edit, ...change })).toBe(true);
   }
 });

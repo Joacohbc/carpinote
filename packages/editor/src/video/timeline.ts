@@ -4,15 +4,15 @@ import type { ImageEdit } from "@/annotate/edits.ts";
 import type { Layer } from "@/annotate/layers.ts";
 import type { TimeRange, VideoQuality } from "@/video/source.ts";
 
-/** Drawn over every frame of a segment, in pixels of the whole image. */
-export interface Marks {
+/** Drawn over the frames while it lasts, in pixels of the whole image and seconds of the source. */
+export interface Mark extends TimeRange {
+  id: number;
   layers: readonly Layer[];
   edits: readonly ImageEdit[];
 }
 
 export interface Segment extends TimeRange {
   removed: boolean;
-  marks: Marks | null;
 }
 
 export interface Area {
@@ -24,6 +24,7 @@ export interface Area {
 
 export interface VideoEdit {
   segments: readonly Segment[];
+  marks: readonly Mark[];
   /** The only area of the image that stays, or null to keep it whole. */
   crop: Area | null;
   quality: VideoQuality;
@@ -31,8 +32,10 @@ export interface VideoEdit {
 
 /** Encoders refuse an image smaller than this. */
 const MIN_CROP_SIDE = 32;
+/** How long a new mark lasts until its ends are moved. */
+const MARK_SECONDS = 3;
 
-export const untouched = (duration: number): VideoEdit => ({ segments: [{ start: 0, end: duration, removed: false, marks: null }], crop: null, quality: "original" });
+export const untouched = (duration: number): VideoEdit => ({ segments: [{ start: 0, end: duration, removed: false }], marks: [], crop: null, quality: "original" });
 
 export function segmentAt(segments: readonly Segment[], time: number): number {
   const index = segments.findIndex(({ end }) => time < end);
@@ -71,13 +74,13 @@ export function keepOneSide(segments: readonly Segment[], time: number, side: "b
   return next.length === segments.length && next.every(({ removed }, i) => removed === segments[i].removed) ? segments : next;
 }
 
-/** What stays, in order, joining the neighbors that no cut or mark separates. */
+/** What stays, in order, joining the neighbors. */
 export function keptParts(segments: readonly Segment[]): Segment[] {
   const parts: Segment[] = [];
   for (const segment of segments) {
     if (segment.removed) continue;
     const last = parts.at(-1);
-    if (last && last.end === segment.start && last.marks === segment.marks) parts[parts.length - 1] = { ...last, end: segment.end };
+    if (last && last.end === segment.start) parts[parts.length - 1] = { ...last, end: segment.end };
     else parts.push(segment);
   }
   return parts;
@@ -91,9 +94,9 @@ export function nextKept(segments: readonly Segment[], time: number): number | n
   return next ? Math.max(time, next.start) : null;
 }
 
-/** Cuts alone change nothing: only what is removed, drawn, cropped or compressed does. */
-export function changesVideo({ segments, crop, quality }: VideoEdit): boolean {
-  return Boolean(crop) || quality !== "original" || segments.some(({ removed, marks }) => removed || marks);
+/** Cuts alone change nothing: only what is removed, marked, cropped or compressed does. */
+export function changesVideo({ segments, marks, crop, quality }: VideoEdit): boolean {
+  return Boolean(crop) || quality !== "original" || marks.length > 0 || segments.some(({ removed }) => removed);
 }
 
 /** Area left by the crops made one over another, with the even sides that video needs, or null without any. */
@@ -105,3 +108,35 @@ export function cropOf(edits: readonly ImageEdit[]): Area | null {
 }
 
 export const isUsableCrop = (area: Area | null): boolean => !area || Math.min(area.w, area.h) >= MIN_CROP_SIDE;
+
+export const marksAt = (marks: readonly Mark[], time: number): Mark[] => marks.filter(({ start, end }) => time >= start && time < end);
+
+/** A new mark starts at the cursor, or as late as it can to be seen. */
+export function newMarkRange(time: number, duration: number): TimeRange {
+  const start = Math.max(0, Math.min(time, duration - MIN_SECONDS));
+  return { start, end: Math.min(duration, start + MARK_SECONDS) };
+}
+
+export type MarkPart = "start" | "end" | "whole";
+
+/** Moves a mark, or only when it appears or disappears, without leaving the video. */
+export function shiftedMark(mark: Mark, part: MarkPart, seconds: number, duration: number): Mark {
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+  if (part === "start") return { ...mark, start: clamp(mark.start + seconds, 0, mark.end - MIN_SECONDS) };
+  if (part === "end") return { ...mark, end: clamp(mark.end + seconds, mark.start + MIN_SECONDS, duration) };
+  const by = clamp(seconds, -mark.start, duration - mark.end);
+  return { ...mark, start: mark.start + by, end: mark.end + by };
+}
+
+/** Row of each mark, so the ones that share some time do not cover each other. */
+export function lanesOf(marks: readonly Mark[]): Map<number, number> {
+  const ends: number[] = [];
+  const lanes = new Map<number, number>();
+  for (const { id, start, end } of marks.toSorted((a, b) => a.start - b.start || a.id - b.id)) {
+    const free = ends.findIndex((last) => last <= start);
+    const lane = free < 0 ? ends.length : free;
+    ends[lane] = end;
+    lanes.set(id, lane);
+  }
+  return lanes;
+}

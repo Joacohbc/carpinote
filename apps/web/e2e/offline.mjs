@@ -588,6 +588,8 @@ async function runCase({ name, mode, executable, deadline }) {
       await editVideoAt(cdp, 1.5, "^(?:Quita del|Removes the piece)", deadline);
       await editVideoAt(cdp, 0.5, "^(?:Dibuja|Draws)", deadline);
       await drawOnFrame(cdp, [0.1, 0.5], [0.7, 0.5], deadline);
+      // A new mark lasts three seconds, as much as the video.
+      await editVideoAt(cdp, 1, "^(?:Desaparece aquí|Disappears here)$", deadline);
       await editVideoAt(cdp, 0.5, "^(?:Deja solo|Keeps only)", deadline);
       await drawOnFrame(cdp, [0, 0], [0.75, 0.75], deadline);
       await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);

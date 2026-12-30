@@ -43,8 +43,8 @@ describe("convertVideo without encoders", () => {
   });
 
   it("shortens with the timeline, and refuses what needs an encoder", async () => {
-    const piece = (start, end, removed = false) => ({ start, end, removed, marks: null });
-    const edit = { crop: null, quality: "original" };
+    const piece = (start, end, removed = false) => ({ start, end, removed });
+    const edit = { marks: [], crop: null, quality: "original" };
     const { blob, start } = await createVideo(clip(), "clip.mp4", { ...edit, segments: [piece(0, 1, true), piece(1, 1.5), piece(1.5, 2), piece(2, 3, true)] });
     expect(start).toBe(1);
     expect((await contentOf(blob)).seconds).toBeCloseTo(1, 0);

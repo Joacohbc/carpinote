@@ -19,7 +19,7 @@ export function placed<T extends TimeRange>(parts: readonly T[]): Placed<T>[] {
   });
 }
 
-const EPSILON = 1e-6;
+const EPSILON = 1e-4;
 
 /**
  * Where the image of a part ends. A cut falls inside a frame that the editor already shows as the next
@@ -52,4 +52,22 @@ export function cutSamples({ start, end }: TimeRange, { timestamp, duration }: T
   if (first >= last) return null;
   const size = bytes / samples;
   return { from: first * size, to: last * size, timestamp: timestamp + first / sampleRate, duration: (last - first) / sampleRate };
+}
+
+/**
+ * Splits the time of a frame where marks appear or disappear, with the ones that each piece shows. A frame of
+ * a still screen can last seconds. A mark never starts or ends just inside a frame: it covers it whole, because
+ * it could be there to hide it.
+ */
+export function markSlices<T extends TimeRange>({ start: from, end: to }: TimeRange, marks: readonly T[]): (TimeRange & { marks: T[] })[] {
+  const shown = marks.filter(({ start, end }) => start < to - EPSILON && end > from + EPSILON).map((mark) => ({
+    mark,
+    start: mark.start - from < MIN_SECONDS ? from : mark.start,
+    end: to - mark.end < MIN_SECONDS ? to : mark.end,
+  }));
+  const edges = [...new Set([from, to, ...shown.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
+  return edges.slice(1).map((end, i) => {
+    const start = edges[i];
+    return { start, end, marks: shown.filter((one) => one.start <= start && one.end >= end).map(({ mark }) => mark) };
+  });
 }
