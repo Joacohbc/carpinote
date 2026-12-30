@@ -83,10 +83,12 @@
   let weight = $state(2);
   let stroke: Stroke | null = null;
   let wasPlaying = false;
-  /** The last drawing, while it was made with the pen. */
-  let penMarkId: number | null = null;
+  /** The last drawing, while it was made with the pen, and the time it was made at. */
+  let penMark: { id: number; time: number } | null = null;
   let draft = $state.raw<TextDraft | null>(null);
   let size = $state.raw({ width: 0, height: 0 });
+  /** The frame on screen has another size than the video, as when a recorded window is resized. */
+  let isResized = $state(false);
   let viewWidth = $state(0);
   let viewHeight = $state(0);
   let selectedId = $state<number | null>(null);
@@ -117,7 +119,7 @@
   const index = $derived(segmentAt(edit.segments, current));
   const segment = $derived(edit.segments[index]);
   const marks = $derived(edit.marks.map((mark) => (mark.id === drag?.mark.id ? drag.moved : mark)));
-  const shown = $derived(marksAt(marks, current));
+  const shown = $derived(marksAt(marks, current, duration));
   const selected = $derived(marks.find(({ id }) => id === selectedId) ?? null);
   /** Rows do not change while a mark is dragged, or it would jump under the pointer. */
   const lanes = $derived(lanesOf(edit.marks));
@@ -143,7 +145,7 @@
   });
 
   $effect(() => {
-    void [edit, index, overlay, draft, shown.map(({ id }) => id).join()];
+    void [edit, index, overlay, draft, isResized, shown.map(({ id }) => id).join()];
     drawOverlay();
   });
 
@@ -159,6 +161,8 @@
   }
 
   function refresh(): void {
+    drag = null;
+    stroke = null;
     edit = history.state;
     undoable = { canUndo: history.canUndo, canRedo: history.canRedo };
     error = "";
@@ -182,15 +186,29 @@
     refresh();
   }
 
+  /** The pixelated areas need the image itself, and a frame of another size, its place in the new video. */
+  const needsFrame = (): boolean => isResized || shown.some(({ edits }) => edits.length);
+
+  /** Fits the frame as the new video does. */
+  function drawVideoFrame(context: CanvasRenderingContext2D, video: HTMLVideoElement): void {
+    const { videoWidth, videoHeight } = video;
+    const scale = Math.min(size.width / videoWidth, size.height / videoHeight);
+    const [width, height] = [videoWidth * scale, videoHeight * scale];
+    context.drawImage(video, (size.width - width) / 2, (size.height - height) / 2, width, height);
+  }
+
+  function onResize(): void {
+    if (player && size.width) isResized = player.videoWidth !== size.width || player.videoHeight !== size.height;
+  }
+
   /** What the video will show at this moment, over the source that is playing. */
   function drawOverlay(): void {
     const context = overlay?.getContext("2d");
-    if (!overlay || !context || !player?.videoWidth) return;
-    const { videoWidth: width, videoHeight: height } = player;
+    if (!overlay || !context || !player?.videoWidth || !size.width) return;
+    const { width, height } = size;
     if (overlay.width !== width || overlay.height !== height) Object.assign(overlay, { width, height });
     context.clearRect(0, 0, width, height);
-    // The pixelated areas need the image itself.
-    if (shown.some(({ edits }) => edits.length)) context.drawImage(player, 0, 0, width, height);
+    if (needsFrame()) drawVideoFrame(context, player);
     for (const mark of shown) drawMark(overlay, draft && draft.markId === mark.id ? { ...mark, layers: mark.layers.toSpliced(draft.index, 1) } : mark);
     if (stroke) return drawStroke(context, stroke);
     if (!edit.crop && !segment.removed) return;
@@ -243,8 +261,14 @@
     const next = nextKept(edit.segments, current);
     if (next === null) player.pause();
     else if (next - current > 0.01) player.currentTime = next;
-    if (shown.some(({ edits }) => edits.length)) drawOverlay();
+    if (needsFrame()) drawOverlay();
     frame = requestAnimationFrame(follow);
+  }
+
+  /** The image moves on after the last time that was followed, and a cut has to be where it stopped. */
+  function onPause(): void {
+    isPlaying = false;
+    if (player && !player.seeking) current = Math.min(duration, player.currentTime);
   }
 
   function togglePlay(): void {
@@ -256,17 +280,24 @@
   }
 
   function onReady(): void {
-    if (player) size = { width: player.videoWidth, height: player.videoHeight };
+    if (player && !size.width) size = { width: player.videoWidth, height: player.videoHeight };
     if (player && current) player.currentTime = current;
     drawOverlay();
   }
 
   function split(): void {
+    selectedId = null;
     change({ segments: splitAt(edit.segments, current) });
   }
 
   function toggle(): void {
     change({ segments: toggleRemoved(edit.segments, index) });
+  }
+
+  /** The drawing chosen, while it is on screen, or else the piece under the cursor. */
+  function removeSelected(): void {
+    if (selectedId !== null && !segment.removed && shown.some(({ id }) => id === selectedId)) removeMark(selectedId);
+    else toggle();
   }
 
   function keepSide(side: "before" | "after"): void {
@@ -350,7 +381,7 @@
 
   /** Every drawing has its own time, but the strokes of the pen that follow each other are a single one. */
   function addLayer(layer: Layer): void {
-    const last = tool === "pen" && selectedId === penMarkId ? shown.find(({ id }) => id === penMarkId) : null;
+    const last = tool === "pen" && penMark?.time === current && selectedId === penMark.id ? shown.find(({ id }) => id === selectedId) : null;
     if (last) return replaceMark({ ...last, layers: [...last.layers, layer] });
     addMark({ layers: [layer], edits: [] });
   }
@@ -358,7 +389,7 @@
   function addMark(content: Pick<Mark, "layers" | "edits">): void {
     const id = 1 + Math.max(0, ...edit.marks.map((mark) => mark.id));
     selectedId = id;
-    penMarkId = tool === "pen" ? id : null;
+    penMark = tool === "pen" ? { id, time: current } : null;
     change({ marks: [...edit.marks, { id, ...newMarkRange(current, duration), ...content }] });
   }
 
@@ -431,7 +462,9 @@
     const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
     if (!context || !player || !overlay) return;
     const [x, y] = [Math.min(size.width - 1, Math.floor(point.x)), Math.min(size.height - 1, Math.floor(point.y))];
-    for (const layer of [player, overlay]) context.drawImage(layer, -x, -y, size.width, size.height);
+    context.translate(-x, -y);
+    drawVideoFrame(context, player);
+    context.drawImage(overlay, 0, 0);
     const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
     color = `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
     tool = previousTool;
@@ -484,7 +517,8 @@
   function onMarkKey(event: KeyboardEvent, mark: Mark, part: MarkPart): void {
     const by = event.key === "ArrowLeft" ? -STEP_SECONDS : event.key === "ArrowRight" ? STEP_SECONDS : 0;
     const isDelete = event.key === "Delete" || event.key === "Backspace";
-    if (!by && !isDelete) return;
+    if (drag || (!by && !isDelete)) return;
+    selectedId = mark.id;
     event.preventDefault();
     event.stopPropagation();
     if (isDelete) removeMark(mark.id);
@@ -497,7 +531,7 @@
   }
 
   async function create(): Promise<void> {
-    if (isWorking || busy || !isChanged) return;
+    if (isWorking || busy || !isChanged || drag || stroke) return;
     const controller = new AbortController();
     work = controller;
     progress = 0;
@@ -547,13 +581,15 @@
     if (!canCompress || event.ctrlKey || event.metaKey || event.altKey) return null;
     switch (event.key.toLowerCase()) {
       case "s": return split;
-      case "delete": case "backspace": return toggle;
+      case "delete": case "backspace": return removeSelected;
       default: return null;
     }
   }
 
   function onKeyDown(event: KeyboardEvent): void {
     event.stopPropagation();
+    // Nothing else can change what the pointer is moving or drawing.
+    if ((drag || stroke) && event.key !== "Escape") return event.preventDefault();
     if (event.key === "Tab") return keepFocusInside(dialog, event);
     const run = (action: () => void) => { event.preventDefault(); action(); };
     if (event.key === "Escape" && drag) return run(() => { drag = null; });
@@ -566,10 +602,10 @@
     if (noteAction === "undo") return run(undo);
     if (noteAction === "redo") return run(redo);
     if ((event.target as HTMLElement).matches('select, textarea, input:not([type="range"])')) return;
-    const action = timelineAction(event);
-    if (action) return run(action);
     const id = activeShortcuts.actionFor(event, "annotator")?.slice("tool.".length) as AnnotateToolId | undefined;
-    if (canCompress && !stroke && id && TOOLS.includes(id)) run(() => selectTool(id));
+    if (canCompress && id && TOOLS.includes(id)) return run(() => selectTool(id));
+    const action = timelineAction(event);
+    if (action) run(action);
   }
 
   function positionText(at: number, { removed }: Segment): string {
@@ -601,7 +637,7 @@
     {#if result}
       <video src={result.url} controls></video>
     {:else}
-      <video src={sourceUrl} playsinline bind:this={player} onloadeddata={onReady} onseeked={drawOverlay} onplay={() => { isPlaying = true; follow(); }} onpause={() => { isPlaying = false; }}></video>
+      <video src={sourceUrl} playsinline bind:this={player} onloadeddata={onReady} onseeked={drawOverlay} onresize={onResize} onplay={() => { isPlaying = true; follow(); }} onpause={onPause} class:hidden={isResized}></video>
       <canvas
         class="overlay"
         class:still={!canCompress || segment.removed}
@@ -668,11 +704,13 @@
                 <button
                   class="body"
                   aria-label={t("Marca {n}: de {start} a {end}", range)}
+                  aria-pressed={mark.id === selectedId}
                   title={t("Arrastra para moverla")}
                   onpointerdown={(e) => onMarkDown(e, mark, "whole")}
                   onpointermove={onMarkMove}
                   onpointerup={onMarkUp}
                   onpointercancel={() => { drag = null; }}
+                  onlostpointercapture={() => { drag = null; }}
                   onclick={() => { selectedId = mark.id; }}
                   onkeydown={(e) => onMarkKey(e, mark, "whole")}
                 ><Icon name={iconOf(mark)} small />{i + 1}</button>
@@ -685,6 +723,7 @@
                     onpointermove={onMarkMove}
                     onpointerup={onMarkUp}
                     onpointercancel={() => { drag = null; }}
+                    onlostpointercapture={() => { drag = null; }}
                     onkeydown={(e) => onMarkKey(e, mark, part)}
                   ></button>
                 {/each}
@@ -701,8 +740,8 @@
         <div class="row">
           <span>{t("Marca {n}: de {start} a {end}", { n: marks.indexOf(mark) + 1, start: formatTime(mark.start), end: formatTime(mark.end) })}</span>
           <span class="sep"></span>
-          <button disabled={current > mark.end - MIN_SECONDS} onclick={() => replaceMark(shiftedMark(mark, "start", current - mark.start, duration))}>{t("Aparece aquí")}</button>
-          <button disabled={current < mark.start + MIN_SECONDS} onclick={() => replaceMark(shiftedMark(mark, "end", current - mark.end, duration))}>{t("Desaparece aquí")}</button>
+          <button disabled={current > mark.end - MIN_SECONDS} onclick={() => replaceMark({ ...mark, start: current })}>{t("Aparece aquí")}</button>
+          <button disabled={current < mark.start + MIN_SECONDS} onclick={() => replaceMark({ ...mark, end: current })}>{t("Desaparece aquí")}</button>
           <span class="sep"></span>
           <IconButton icon="trash" label={t("Quitar marca")} onclick={() => removeMark(mark.id)}>{t("Quitar marca")}</IconButton>
         </div>
@@ -755,6 +794,7 @@
   .view { position: relative; flex: 1; min-height: 0; margin: 12px; }
   /* Both fit the same way, so what is drawn stays over its place in the image. */
   .view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .hidden { visibility: hidden; }
   .overlay { cursor: crosshair; touch-action: none; }
   .overlay.erase { cursor: pointer; }
   .overlay.text { cursor: text; }

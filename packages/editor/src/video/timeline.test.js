@@ -47,7 +47,8 @@ it("shows a new mark from the cursor, and only while it lasts", () => {
   expect(newMarkRange(7, 8)).toEqual({ start: 7, end: 8 });
   expect(newMarkRange(8, 8)).toEqual({ start: 7.9, end: 8 });
   expect(newMarkRange(0, 0.05)).toEqual({ start: 0, end: 0.05 });
-  expect([1.9, 2, 4.9, 5].map((time) => marksAt([mark(1, 2, 5)], time).length)).toEqual([0, 1, 1, 0]);
+  expect([1.9, 2, 4.9, 5].map((time) => marksAt([mark(1, 2, 5)], time, 8).length)).toEqual([0, 1, 1, 0]);
+  expect(marksAt([mark(1, 7.9, 8)], 8, 8)).toHaveLength(1);
 });
 
 it("moves a mark or one of its ends without leaving the video or turning it around", () => {

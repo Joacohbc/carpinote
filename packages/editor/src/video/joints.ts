@@ -65,9 +65,10 @@ export function markSlices<T extends TimeRange>({ start: from, end: to }: TimeRa
     start: mark.start - from < MIN_SECONDS ? from : mark.start,
     end: to - mark.end < MIN_SECONDS ? to : mark.end,
   }));
-  const edges = [...new Set([from, to, ...shown.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
+  // Rounding leaves edges that should be the same a hair apart, and nothing would cover the image between them.
+  const edges = [from, to, ...shown.flatMap(({ start, end }) => [start, end])].sort((a, b) => a - b).filter((edge, i, all) => !i || edge - all[i - 1] > EPSILON);
   return edges.slice(1).map((end, i) => {
     const start = edges[i];
-    return { start, end, marks: shown.filter((one) => one.start <= start && one.end >= end).map(({ mark }) => mark) };
+    return { start, end, marks: shown.filter((one) => one.start <= start + EPSILON && one.end >= end - EPSILON).map(({ mark }) => mark) };
   });
 }

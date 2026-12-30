@@ -104,7 +104,8 @@ export const evenArea = ({ x, y, w, h }: Area): Area => ({ x, y, w: w - (w % 2),
 
 export const isUsableCrop = (area: Area): boolean => Math.min(area.w, area.h) >= MIN_CROP_SIDE;
 
-export const marksAt = (marks: readonly Mark[], time: number): Mark[] => marks.filter(({ start, end }) => time >= start && time < end);
+/** The end of the video still shows its last frame, with the marks that reach it. */
+export const marksAt = (marks: readonly Mark[], time: number, duration: number): Mark[] => marks.filter(({ start, end }) => time >= start && (time < end || end >= duration));
 
 /** A new mark starts at the cursor, or as late as it can to be seen. */
 export function newMarkRange(time: number, duration: number): TimeRange {

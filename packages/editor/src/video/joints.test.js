@@ -45,6 +45,13 @@ it("splits a long frame where a mark appears and disappears", () => {
   expect(markSlices(part(0, 10), [mark, other]).map(({ start, marks }) => [start, marks.length])).toEqual([[0, 0], [2, 1], [3, 2], [4, 1]]);
 });
 
+it("leaves nothing uncovered between two marks that meet, whatever the rounding", () => {
+  const [a, b] = [part(1, 3.1), part(3.1000000000000005, 6)];
+  expect(markSlices(part(0, 10), [a, b]).map(({ start, marks }) => [start, marks])).toEqual([[0, []], [1, [a]], [3.1, [b]], [6, []]]);
+  const over = part(3.0999999999999996, 6);
+  expect(markSlices(part(1, 6), [a, over]).map(({ marks }) => marks.length)).toEqual([1, 1]);
+});
+
 it("covers the whole of a short frame in which a mark starts or ends", () => {
   const frame = part(1, 1.033);
   expect(markSlices(frame, [part(1.02, 3)])).toEqual([{ ...frame, marks: [part(1.02, 3)] }]);

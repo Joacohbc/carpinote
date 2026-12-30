@@ -27,6 +27,8 @@ let opened = null;
 
 beforeAll(async () => {
   await initCore(wasm);
+  // Loading it for the first time can take longer than the tests wait.
+  await import("@/video/index.ts");
   URL.createObjectURL = vi.fn(() => "blob:test");
   URL.revokeObjectURL = vi.fn();
   HTMLMediaElement.prototype.pause = () => {};
@@ -159,6 +161,55 @@ it("draws on the video itself, each thing with its own time", async () => {
   expect(marks[0]).toMatchObject({ start: 2, end: 5, layers: [{ x1: 10, y1: 20, x2: 110, y2: 120, width: 3 }] });
 });
 
+const key = (node, name, options) => { node.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...options })); flushSync(); };
+
+it("gives a pen stroke drawn at another time its own mark", async () => {
+  const note = await openEditor();
+  for (const seconds of [2, 4]) { note.seek(seconds); draw(note, "Lápiz", [10, 20], [110, 120]); }
+  expect(bars(note)).toEqual(["Marca 1: de 0:02.0 a 0:05.0", "Marca 2: de 0:04.0 a 0:07.0"]);
+});
+
+it("takes the time where the playback stopped", async () => {
+  const note = await openEditor();
+  const video = note.editor.querySelector("video");
+  Object.defineProperty(video, "currentTime", { value: 3.25, writable: true });
+  video.dispatchEvent(new Event("pause"));
+  flushSync();
+  note.press("Empezar aquí");
+  await createResult(note);
+  expect(compose.createVideo.mock.calls[0][2].segments).toEqual([piece(0, 3.25, true), piece(3.25, 8)]);
+});
+
+it("lets nothing change what is being dragged, and Escape gives it up", async () => {
+  const note = await openEditor();
+  note.seek(2);
+  draw(note, "Flecha", [10, 20], [110, 120]);
+  const bar = note.editor.querySelector(".mark .body");
+  Object.defineProperty(note.editor.querySelector(".lanes"), "clientWidth", { value: 800 });
+  bar.setPointerCapture = () => {};
+  for (const [type, clientX] of [["pointerdown", 100], ["pointermove", 200]]) bar.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+  flushSync();
+  key(note.editor, "z", { ctrlKey: true });
+  key(note.editor, "s", { ctrlKey: true });
+  expect(bars(note)).toEqual(["Marca 1: de 0:03.0 a 0:06.0"]);
+  expect(compose.createVideo).not.toHaveBeenCalled();
+  key(note.editor, "Escape");
+  expect(bars(note)).toEqual(["Marca 1: de 0:02.0 a 0:05.0"]);
+});
+
+it("removes with a key the drawing just made, and after a cut, the piece", async () => {
+  const note = await openEditor();
+  note.seek(4);
+  draw(note, "Flecha", [10, 20], [110, 120]);
+  key(note.editor, "Delete");
+  expect(bars(note)).toEqual([]);
+  draw(note, "Flecha", [10, 20], [110, 120]);
+  key(note.editor, "s");
+  key(note.editor, "Delete");
+  expect(bars(note)).toHaveLength(1);
+  expect(note.editor.querySelectorAll(".segment.removed")).toHaveLength(1);
+});
+
 it("types on the video, and an empty text leaves nothing", async () => {
   const note = await openEditor();
   const type = (text) => {
@@ -171,6 +222,21 @@ it("types on the video, and an empty text leaves nothing", async () => {
     expect(note.editor.querySelector("textarea")).toBeNull();
   };
   type("");
+  expect(bars(note)).toEqual([]);
+  const write = (text) => {
+    draw(note, "Texto", [200, 100], [200, 100]);
+    const input = note.editor.querySelector("textarea");
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return input;
+  };
+  key(write("No"), "Escape");
+  expect(bars(note)).toEqual([]);
+  // Leaving the field keeps the text, once.
+  write("Sí").dispatchEvent(new FocusEvent("blur"));
+  flushSync();
+  expect(bars(note)).toHaveLength(1);
+  note.press("Deshacer");
   expect(bars(note)).toEqual([]);
   type("Hola");
   await createResult(note);
