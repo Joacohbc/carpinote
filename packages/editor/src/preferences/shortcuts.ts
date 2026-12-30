@@ -172,6 +172,9 @@ export function bindingOf(event: KeyboardEvent): string | null {
   return out + name;
 }
 
+/** Defaults newer than the first release: whoever already used their key for something else keeps it. */
+const LATE_DEFAULTS: readonly ShortcutId[] = ["tool.line"];
+
 export function resolveShortcuts(overrides: unknown) {
   const current = new Map<string, string[]>();
   for (const shortcut of SHORTCUTS) current.set(shortcut.id, [...shortcut.keys]);
@@ -194,6 +197,11 @@ export function resolveShortcuts(overrides: unknown) {
       applied.set(shortcut.id, keys);
       current.set(shortcut.id, keys);
     }
+  }
+  for (const id of LATE_DEFAULTS) {
+    const { scope, keys } = SHORTCUTS.find((shortcut) => shortcut.id === id) as Shortcut;
+    const isTaken = SHORTCUTS.some((other) => other.scope === scope && applied.get(other.id)?.some((key) => keys.includes(key)));
+    if (!applied.has(id) && isTaken) current.set(id, []);
   }
   let changed = true;
   while (changed) {

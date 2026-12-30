@@ -16,13 +16,15 @@ import {
   convertChip,
   drainCspViolations,
   drawEllipse,
+  drawOnVideo,
   drawRectangle,
   dropBytes,
   dropFile,
+  editVideoAt,
+  seekVideo,
   evaluate,
   getChips,
   installPageHooks,
-  moveVideoRange,
   navigate,
   newNote,
   openChip,
@@ -555,7 +557,7 @@ async function runCase({ name, mode, executable, deadline }) {
       const original = await evaluate(cdp, staged, deadline);
       await openVideoEditor(cdp, selector, deadline);
       // Between two key frames, so the image has to be encoded again.
-      await moveVideoRange(cdp, 0, 1.5, deadline);
+      await editVideoAt(cdp, 1.5, "^(?:Empezar aquí|Start here)$", deadline);
       await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);
       await waitFor(cdp, `(() => {
         const video = document.querySelector(".video-editor video");
@@ -577,6 +579,41 @@ async function runCase({ name, mode, executable, deadline }) {
       await clickButton(cdp, ".video-editor", "^(?:Cancelar|Cancel)$", deadline);
       await clickButton(cdp, ".note-editor", "^(?:Descartar|Discard)$", deadline);
       await waitFor(cdp, `!document.querySelector(".video-editor") && ${staged} === ${JSON.stringify(original)}`, "unchanged video", deadline);
+      await assertClean(cdp, monitor, deadline);
+    });
+
+    await step("cut out the middle of a video, mark it and crop it", async () => {
+      const result = `document.querySelector(".video-editor video")`;
+      await openVideoEditor(cdp, '.nchip[data-asset="clip.mp4"]', deadline);
+      for (const seconds of [1, 2]) await editVideoAt(cdp, seconds, "^(?:Divide|Splits)", deadline);
+      await editVideoAt(cdp, 1.5, "^(?:Quita del|Removes the piece)", deadline);
+      await seekVideo(cdp, 0.5, deadline);
+      await drawOnVideo(cdp, "^(?:Flecha|Arrow)", [0.1, 0.5], [0.7, 0.5], deadline);
+      // A new mark lasts three seconds, as much as the video.
+      await editVideoAt(cdp, 1, "^(?:Desaparece aquí|Disappears here)$", deadline);
+      await seekVideo(cdp, 0.5, deadline);
+      await drawOnVideo(cdp, "^(?:Recortar|Crop)", [0, 0], [0.75, 0.75], deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Crear video|Create video)$", deadline);
+      await waitFor(cdp, `/Antes:|Before:/.test(document.querySelector(".video-editor .panel").textContent) && ${result}.readyState >= 2`, "edited video that plays", deadline);
+      const { width, height, seconds, marked } = await evaluate(cdp, `(async () => {
+        const video = ${result};
+        const reds = [];
+        for (const time of [0.5, 1.5]) {
+          video.currentTime = time;
+          await new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
+          const canvas = Object.assign(document.createElement("canvas"), { width: video.videoWidth, height: video.videoHeight });
+          const context = canvas.getContext("2d");
+          context.drawImage(video, 0, 0);
+          reds.push([...context.getImageData(20, 24, 1, 1).data]);
+        }
+        return { width: video.videoWidth, height: video.videoHeight, seconds: video.duration, marked: reds };
+      })()`, deadline, "looking at the edited video");
+      const difference = marked[0].reduce((total, value, i) => total + Math.abs(value - marked[1][i]), 0);
+      if (width !== 48 || height !== 36 || Math.abs(seconds - 2) > 0.15 || difference < 60) throw new Error(`unexpected edited video: ${JSON.stringify({ width, height, seconds, marked })}`);
+      await clickButton(cdp, ".video-editor", "^(?:Volver|Back)$", deadline);
+      await clickButton(cdp, ".video-editor", "^(?:Cancelar|Cancel)$", deadline);
+      await clickButton(cdp, ".note-editor", "^(?:Descartar|Discard)$", deadline);
+      await waitFor(cdp, `!document.querySelector(".video-editor")`, "closed video editor", deadline);
       await assertClean(cdp, monitor, deadline);
     });
 

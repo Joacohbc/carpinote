@@ -364,13 +364,35 @@ export async function openVideoEditor(cdp, selector, deadline) {
   await waitFor(cdp, `document.querySelector(".video-editor video")?.readyState >= 2`, "video editor", deadline);
 }
 
-/** Moves the start (0) or the end (1) of the part to keep. */
-export async function moveVideoRange(cdp, index, seconds, deadline) {
+/** Moves the cursor of the timeline and presses one of the actions of the video editor there. */
+export async function seekVideo(cdp, seconds, deadline) {
   await evaluate(cdp, `(() => {
-    const input = document.querySelectorAll('.video-editor input[type="range"]')[${index}];
-    input.value = "${seconds}";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  })()`, deadline, "choosing the part to keep");
+    const timeline = document.querySelector(".video-editor .timeline input");
+    timeline.value = "${seconds}";
+    timeline.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`, deadline, "moving the cursor of the timeline");
+  await waitFor(cdp, `(() => { const video = document.querySelector(".video-editor video"); return !video.seeking && video.readyState >= 2; })()`, "frame of the video", deadline);
+}
+
+export async function editVideoAt(cdp, seconds, action, deadline) {
+  await seekVideo(cdp, seconds, deadline);
+  await clickButton(cdp, ".video-editor", action, deadline);
+}
+
+/** Drags with a tool over the video being edited, in fractions of its image. */
+export async function drawOnVideo(cdp, tool, from, to, deadline) {
+  await clickButton(cdp, ".video-editor", tool, deadline);
+  const box = await evaluate(cdp, `(() => {
+    const { x, y, width, height } = document.querySelector(".video-editor .overlay").getBoundingClientRect();
+    const { videoWidth, videoHeight } = document.querySelector(".video-editor video");
+    const scale = Math.min(width / videoWidth, height / videoHeight);
+    const [w, h] = [videoWidth * scale, videoHeight * scale];
+    return { x: x + (width - w) / 2, y: y + (height - h) / 2, width: w, height: h };
+  })()`, deadline);
+  const send = (type, [x, y]) => cdp.send("Input.dispatchMouseEvent", { type, x: box.x + box.width * x, y: box.y + box.height * y, button: "left", buttons: 1, clickCount: 1 });
+  await send("mousePressed", from);
+  await send("mouseMoved", to);
+  await send("mouseReleased", to);
 }
 
 export async function pasteText(cdp, text, deadline) {

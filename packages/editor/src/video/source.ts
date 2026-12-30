@@ -4,7 +4,7 @@ import type { ChipInfo } from "@/assets/media.ts";
 
 const EDITABLE_EXTENSIONS = ["mp4", "m4v", "mov", "webm"];
 
-/** Shortest video that can be left after trimming, in seconds. */
+/** Shortest piece of a video that can be cut, in seconds. */
 export const MIN_SECONDS = 0.1;
 
 /** Part of the bitrate of the source that each quality keeps. */
@@ -19,13 +19,6 @@ export function isEditableVideo(item: Partial<Pick<ChipInfo, "media" | "name">> 
 export interface TimeRange {
   start: number;
   end: number;
-}
-
-/** Moves one end of the range without crossing the other or leaving the video. */
-export function movedRange(range: TimeRange, change: Partial<TimeRange>, duration: number): TimeRange {
-  const start = change.start === undefined ? range.start : Math.min(Math.max(0, change.start), Math.max(0, range.end - MIN_SECONDS));
-  const end = change.end === undefined ? range.end : Math.max(Math.min(duration, change.end), Math.min(duration, start + MIN_SECONDS));
-  return { start, end };
 }
 
 /** `1:02:03.4`, with hours only when there are any. */

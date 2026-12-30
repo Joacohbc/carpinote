@@ -33,9 +33,9 @@
 Sirve para:
 - **Escribir notas con formato**: títulos, listas, listas de tareas, tablas redimensionables, código y enlaces que se ven como chips con el logo de su sitio.
 - **Guardar los archivos dentro de la nota**: pega o inserta imágenes, video, audio y cualquier otro archivo. Viajan con la nota.
-- **Anotar imágenes**: flechas, rectángulos, texto, trazo libre, puntos numerados, pixelado y recorte. La nota conserva el original para poder deshacer los cambios más adelante; si los aplicas sin vuelta atrás, se quita.
+- **Anotar imágenes**: flechas, líneas, rectángulos, texto, trazo libre, puntos numerados, pixelado y recorte. La nota conserva el original para poder deshacer los cambios más adelante; si los aplicas sin vuelta atrás, se quita.
 - **Grabar la pantalla** dentro de la nota, en la web, en Windows, en macOS y en los escritorios Linux que permiten compartirla.
-- **Editar videos**: cortarlos y comprimirlos dentro de la nota, sin red.
+- **Editar videos**: cortar trozos, dibujar encima, recortar la imagen y comprimirlos dentro de la nota, sin red.
 - **Dibujar diagramas**: Excalidraw y Mermaid incluidos, y los diagramas Mermaid se pueden convertir a Excalidraw.
 - **Volver atrás**: la app de escritorio guarda un historial de versiones dentro de la nota, con uno aparte por imagen.
 - **Llevarlas a cualquier lado**: exporta a PDF o ZIP, o copia la nota como Markdown con sus archivos, lista para pegar en un agente de IA.

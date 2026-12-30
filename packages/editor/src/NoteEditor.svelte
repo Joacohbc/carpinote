@@ -866,14 +866,14 @@
   }
 
   async function cancelVideo(): Promise<void> {
-    const discard = !annotationDirty || (await askConfirm({
+    const canClose = !annotationDirty || (await askConfirm({
       kind: "discardVideo",
       message: tr("¿Descartar los cambios del video?"),
       action: tr("Descartar"),
       cancel: tr("Seguir editando"),
       danger: true,
     }));
-    if (discard) closeVideo();
+    if (canClose) closeVideo();
   }
 
   /** The new video takes the place of the old one, which only undo and the history can bring back. */

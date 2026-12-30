@@ -1,29 +1,27 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Icon from "@/ui/Icon.svelte";
   import { keepFocusInside } from "@/ui/focus.ts";
-  import { hexColor } from "@/annotate/color.ts";
+  import DrawTools from "@/annotate/DrawTools.svelte";
+  import TextBox from "@/annotate/TextBox.svelte";
   import { areaFromDrag, blockSize, cropLayers, editableEdits, edgeColor, editedBase, hidesContent, spaceOn, withoutLastEdit } from "@/annotate/edits.ts";
   import {
     ANNOTATION_VERSION,
     EDITED_VERSION,
-    LINE_HEIGHT,
-    MAX_TEXT_LENGTH,
-    TEXT_FONT,
     createAnnotationHistory,
     drawLayers,
     editableLayers,
     extendStroke,
     layerAt,
-    measureTextLayer,
+    layerFromStroke,
     moveLayer,
     nextNumber,
-    shapeFromDrag,
+    strokeUnit,
+    textAt,
   } from "@/annotate/layers.ts";
-  import { ANNOTATE_TOOLS } from "@/annotate/tools.ts";
   import { createShortcuts } from "@/preferences/shortcuts.ts";
   import type { BaseImage, ImageEdit, Side } from "@/annotate/edits.ts";
-  import type { Layer, Point, TextLayer } from "@/annotate/layers.ts";
+  import type { Layer, Point, Stroke, TextLayer } from "@/annotate/layers.ts";
   import type { AnnotateToolId } from "@/annotate/tools.ts";
   import type { Translate } from "@/host.ts";
   import type { Shortcuts } from "@/preferences/shortcuts.ts";
@@ -33,12 +31,6 @@
     edits: ImageEdit[];
   }
 
-  interface Drag {
-    from: Point;
-    to: Point;
-    points: number[];
-  }
-
   interface Expansion {
     side: Side;
     x: number;
@@ -46,14 +38,9 @@
     amount: number;
   }
 
-  interface Ink {
-    label: string;
-    value: string;
-  }
-
   interface TextDraft {
     index: number;
-    layer: Pick<TextLayer, "type" | "x" | "y" | "size" | "color"> & { text?: string };
+    layer: TextLayer;
     text: string;
   }
 
@@ -78,37 +65,8 @@
   // svelte-ignore state_referenced_locally
   const activeShortcuts = shortcuts ?? createShortcuts(null);
 
-  // svelte-ignore state_referenced_locally
-  const INKS: readonly (readonly [string, string])[] = [
-    ["--cn-ink-red", t("Rojo")],
-    ["--cn-ink-yellow", t("Amarillo")],
-    ["--cn-ink-green", t("Verde")],
-    ["--cn-ink-blue", t("Azul")],
-    ["--cn-ink-black", t("Negro")],
-    ["--cn-ink-white", t("Blanco")],
-  ];
-  // svelte-ignore state_referenced_locally
-  const TOOL_LABELS = {
-    arrow: t("Flecha"),
-    rect: t("Rectángulo"),
-    pen: t("Lápiz"),
-    text: t("Texto"),
-    number: t("Numerar"),
-    pixelate: t("Pixelar"),
-    crop: t("Recortar"),
-    expand: t("Agregar espacio"),
-    erase: t("Borrar trazo"),
-    pick: t("Cuentagotas"),
-  };
-  const TOOLS = ANNOTATE_TOOLS.map((option) => ({ ...option, label: TOOL_LABELS[option.id] }));
-
-  function toolTitle(option: { id: AnnotateToolId; label: string }) {
-    return activeShortcuts.title(option.label, `tool.${option.id}`);
-  }
   const MAX_ZOOM = 3;
   const PICK_TOLERANCE = 6;
-  const TEXT_SIZE_PER_WIDTH = 6;
-  const RADIUS_PER_WIDTH = 4;
   // While space is added, part of the stage stays free to drag the sides outwards.
   const EXPAND_FIT = 0.7;
   const EXPAND_STEP = 0.25;
@@ -125,24 +83,20 @@
   // svelte-ignore state_referenced_locally
   const history = createAnnotationHistory<AnnotationState>({ layers, edits });
   // svelte-ignore state_referenced_locally
-  const unit = Math.max(1, Math.max(width, height) / 400);
-  // svelte-ignore state_referenced_locally
-  const widths = ([[t("Fino"), 1, 2], [t("Medio"), 2, 4], [t("Grueso"), 4, 6]] as readonly (readonly [string, number, number])[]).map(([label, factor, bar]) => ({ label, value: Math.round(unit * factor), bar }));
-
+  const unit = strokeUnit({ width, height });
   let dialog = $state() as HTMLDivElement;
   let stage = $state() as HTMLDivElement;
   let canvas = $state() as HTMLCanvasElement;
-  let inks = $state<Ink[]>([]);
   let tool = $state<AnnotateToolId>("arrow");
   let previousTool: AnnotateToolId = "arrow";
   let color = $state("");
-  let hexDraft = $state<string | null>(null);
-  let stroke = $state(widths[1].value);
+  let weight = $state(2);
+  const stroke = $derived(Math.round(unit * weight));
   let undoable = $state({ canUndo: false, canRedo: false, hasEdits: history.state.edits.length > 0, hasLayers: history.state.layers.length > 0 });
+  // svelte-ignore state_referenced_locally
   let hidesOriginal = $state(hidesContent(history.state.edits));
   // Text being typed: a text layer plus the index of the layer it replaces, or -1 when it is new.
   let draft = $state<TextDraft | null>(null);
-  let input = $state<HTMLTextAreaElement>();
   // The image with its pixelated areas and crops; layers use its coordinates.
   // svelte-ignore state_referenced_locally
   let base: BaseImage = editedBase({ image, width, height }, edits);
@@ -151,7 +105,7 @@
   let scale = $state(1);
   let origin = $state({ x: 0, y: 0 });
   let displayed = $state({ width: 0, height: 0 });
-  let drag: Drag | null = null;
+  let drag: Stroke | null = null;
   // Side being dragged and the space it adds, in image pixels.
   let expansion = $state<Expansion | null>(null);
   let usesColor = $state(false);
@@ -160,8 +114,6 @@
   let frame = 0;
 
   onMount(() => {
-    inks = INKS.map(([token, label]) => ({ label, value: inkColor(token) })).filter((ink) => ink.value.startsWith("#"));
-    color = inks[0]?.value ?? "";
     dialog.focus();
     fit();
     // The toolbar wraps after its colors render, which shrinks the stage without a window resize.
@@ -177,13 +129,6 @@
     void isExpanding;
     if (stage) untrack(fit);
   });
-
-  /** Resolves a theme token to the `#rrggbb` that layers store. */
-  function inkColor(token: string) {
-    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-    context.fillStyle = getComputedStyle(dialog).getPropertyValue(token).trim();
-    return context.fillStyle as string;
-  }
 
   function fit() {
     const room = isExpanding ? EXPAND_FIT : 1;
@@ -218,7 +163,7 @@
   const isAreaTool = () => tool === "pixelate" || tool === "crop";
 
   function drawArea(context: CanvasRenderingContext2D) {
-    const area = areaFromDrag((drag as Drag).from, (drag as Drag).to, base);
+    const area = areaFromDrag((drag as Stroke).from, (drag as Stroke).to, base);
     if (!area) return;
     context.save();
     context.strokeStyle = getComputedStyle(dialog).getPropertyValue("--cn-accent").trim();
@@ -234,14 +179,7 @@
     push({ layers: cropLayers(canvas.getContext("2d") as CanvasRenderingContext2D, current, area), edits: [...edits, { type: "crop", ...area }] });
   }
 
-  function pendingLayer(): Layer | null {
-    if (tool === "number") {
-      const { x, y } = (drag as Drag).to;
-      return { type: "number", x: Math.round(x), y: Math.round(y), n: nextNumber(history.state.layers), radius: stroke * RADIUS_PER_WIDTH, color };
-    }
-    if (tool === "pen") return { type: "pen", points: (drag as Drag).points, color, width: stroke };
-    return shapeFromDrag(tool, (drag as Drag).from, (drag as Drag).to, { color, width: stroke });
-  }
+  const pendingLayer = (): Layer | null => layerFromStroke(tool, drag as Stroke, { color, width: stroke, n: nextNumber(history.state.layers) });
 
   function addSpace(side: Side, amount: number) {
     const space = spaceOn(side, amount, base);
@@ -301,22 +239,14 @@
     };
   }
 
-  async function openText(point: Point) {
+  function openText(point: Point) {
     const context = canvas.getContext("2d") as CanvasRenderingContext2D;
     const index = layerAt(context, history.state.layers, point, PICK_TOLERANCE / scale);
     const existing = history.state.layers[index];
-    const size = stroke * TEXT_SIZE_PER_WIDTH;
     draft = existing?.type === "text"
       ? { index, layer: existing, text: existing.text }
-      : { index: -1, layer: { type: "text", x: Math.round(point.x), y: Math.round(point.y - size / 2), size, color }, text: "" };
+      : { index: -1, layer: textAt(point, { color, width: stroke }), text: "" };
     draw();
-    await tick();
-    input?.focus();
-  }
-
-  function draftWidth() {
-    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-    return measureTextLayer(context, { text: (draft as TextDraft).text, size: (draft as TextDraft).layer.size }).width;
   }
 
   function commitText() {
@@ -324,7 +254,7 @@
     const { index, layer } = draft;
     const text = draft.text.trimEnd();
     draft = null;
-    if (text === (layer.text ?? "")) return refresh();
+    if (text === layer.text) return refresh();
     const next = text ? [{ ...layer, text }] : [];
     pushLayers(index < 0 ? [...history.state.layers, ...next] : history.state.layers.toSpliced(index, 1, ...next));
   }
@@ -334,22 +264,9 @@
     refresh();
   }
 
-  function onTextInput(event: Event & { currentTarget: EventTarget & HTMLTextAreaElement }) {
-    (draft as TextDraft).text = event.currentTarget.value;
+  function onText(text: string) {
+    (draft as TextDraft).text = text;
     onDirty(true);
-  }
-
-  function onTextKeyDown(event: KeyboardEvent) {
-    // While an input method composes, its keys belong to it.
-    if (event.isComposing) return event.stopPropagation();
-    const isApply = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s";
-    if (isApply) return commitText();
-    event.stopPropagation();
-    const isCommit = (event.key === "Enter" && !event.shiftKey) || event.key === "Tab";
-    if (!isCommit && event.key !== "Escape") return;
-    event.preventDefault();
-    if (isCommit) commitText();
-    else cancelText();
   }
 
   function scheduleDraw() {
@@ -425,49 +342,6 @@
     tool = id;
   }
 
-  function applyColor(next: string) {
-    color = next;
-    hexDraft = null;
-  }
-
-  function onColorInput(event: Event & { currentTarget: EventTarget & HTMLInputElement }) {
-    const next = hexColor(event.currentTarget.value);
-    if (next) applyColor(next);
-  }
-
-  function onHexInput(event: Event & { currentTarget: EventTarget & HTMLInputElement }) {
-    const value = event.currentTarget.value;
-    hexDraft = value;
-    const next = hexColor(value);
-    if (next && value.trim().replace(/^#/, "").length === 6) color = next;
-  }
-
-  function onHexKeyDown(event: KeyboardEvent & { currentTarget: EventTarget & HTMLInputElement }) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      hexDraft = null;
-      event.currentTarget.value = color;
-      dialog.focus();
-      return;
-    }
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    event.stopPropagation();
-    const next = hexColor(event.currentTarget.value);
-    if (next) color = next;
-    hexDraft = null;
-    event.currentTarget.value = color;
-    dialog.focus();
-  }
-
-  function onHexBlur(event: FocusEvent & { currentTarget: EventTarget & HTMLInputElement }) {
-    const next = hexDraft == null ? null : hexColor(hexDraft);
-    if (next) color = next;
-    hexDraft = null;
-    event.currentTarget.value = color;
-  }
-
   function pickColor(point: Point) {
     const context = canvas.getContext("2d") as CanvasRenderingContext2D;
     const ratioX = canvas.width / base.width;
@@ -478,7 +352,7 @@
     const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data;
     if (alpha === 0) return;
     const channel = (value: number) => value.toString(16).padStart(2, "0");
-    applyColor(`#${channel(red)}${channel(green)}${channel(blue)}`);
+    color = `#${channel(red)}${channel(green)}${channel(blue)}`;
     tool = previousTool;
   }
 
@@ -561,48 +435,15 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="annotator" role="dialog" aria-modal="true" aria-label={t("Anotar imagen")} tabindex="-1" bind:this={dialog} onkeydown={onKeyDown}>
   <div class="tools">
-    {#each TOOLS as option (option.id)}
-      <button class="tool" class:on={tool === option.id} aria-pressed={tool === option.id} title={toolTitle(option)} aria-label={toolTitle(option)} onclick={() => selectTool(option.id)}>
-        <Icon name={option.icon} />
-      </button>
-    {/each}
-    <span class="sep"></span>
-    {#each inks as ink (ink.label)}
-      <button class="ink" class:on={color === ink.value} aria-pressed={color === ink.value} title={ink.label} aria-label={ink.label} onclick={() => applyColor(ink.value)}>
-        <span style:background={ink.value}></span>
-      </button>
-    {/each}
-    <input
-      type="color"
-      class="swatch"
-      title={t("Elegir color")}
-      aria-label={t("Elegir color")}
-      value={color}
-      oninput={onColorInput}
-    />
-    <input
-      class="hex"
-      value={hexDraft ?? color}
-      aria-label={t("Color en hexadecimal")}
-      maxlength="7"
-      spellcheck="false"
-      oninput={onHexInput}
-      onkeydown={onHexKeyDown}
-      onblur={onHexBlur}
-    />
-    <span class="sep"></span>
-    {#if isExpanding}
-      <label class="fill" title={t("Si no, usa el color del borde de la imagen")}>
-        <input type="checkbox" bind:checked={usesColor} />
-        {t("Rellenar con el color elegido")}
-      </label>
-      <span class="sep"></span>
-    {/if}
-    {#each widths as option (option.label)}
-      <button class="widthButton" class:on={stroke === option.value} aria-pressed={stroke === option.value} title={option.label} aria-label={option.label} onclick={() => { stroke = option.value; }}>
-        <span class="width" style:height={`${option.bar}px`}></span>
-      </button>
-    {/each}
+    <DrawTools {tool} bind:color bind:weight {t} shortcuts={activeShortcuts} onTool={selectTool} onDone={() => dialog.focus()}>
+      {#if isExpanding}
+        <label class="fill" title={t("Si no, usa el color del borde de la imagen")}>
+          <input type="checkbox" bind:checked={usesColor} />
+          {t("Rellenar con el color elegido")}
+        </label>
+        <span class="sep"></span>
+      {/if}
+    </DrawTools>
     <span class="sep"></span>
     <button disabled={!undoable.canUndo} title={activeShortcuts.title(t("Deshacer"), "undo")} aria-label={activeShortcuts.title(t("Deshacer"), "undo")} onclick={undo}><Icon name="undo" /></button>
     <button disabled={!undoable.canRedo} title={activeShortcuts.title(t("Rehacer"), "redo")} aria-label={activeShortcuts.title(t("Rehacer"), "redo")} onclick={redo}><Icon name="redo" /></button>
@@ -651,24 +492,7 @@
       {/each}
     {/if}
     {#if draft}
-      <textarea
-        bind:this={input}
-        value={draft.text}
-        rows={draft.text.split("\n").length}
-        maxlength={MAX_TEXT_LENGTH}
-        spellcheck="false"
-        aria-label={t("Texto")}
-        style:left={`${origin.x + draft.layer.x * scale}px`}
-        style:top={`${origin.y + draft.layer.y * scale}px`}
-        style:width={`${(draftWidth() + draft.layer.size) * scale}px`}
-        style:color={draft.layer.color}
-        style:font-size={`${draft.layer.size * scale}px`}
-        style:font-family={TEXT_FONT}
-        style:line-height={LINE_HEIGHT}
-        oninput={onTextInput}
-        onkeydown={onTextKeyDown}
-        onblur={commitText}
-      ></textarea>
+      <TextBox layer={draft.layer} text={draft.text} {origin} {scale} {t} {onText} onCommit={commitText} onCancel={cancelText} />
     {/if}
   </div>
 </div>
@@ -707,38 +531,9 @@
     border-radius: var(--cn-radius-ctl);
     cursor: pointer;
   }
-  .tools button.tool,
-  .tools button.widthButton { padding: 0; }
   .tools button:hover:not(:disabled) { background: var(--cn-bg-hover); color: var(--cn-fg); }
-  .tools button.on { background: var(--cn-bg-selected); color: var(--cn-fg); }
   .tools button:disabled { opacity: 0.4; cursor: default; }
   .tools button:focus-visible { border-color: var(--cn-accent); outline: none; }
-  .tools .ink { display: grid; place-items: center; padding: 0; }
-  .tools .ink.on { border-color: var(--cn-accent); }
-  .ink span { width: 14px; height: 14px; border: 1px solid var(--cn-line-focus); border-radius: 50%; }
-  .tools .width { display: block; width: 16px; background: currentColor; border-radius: 1px; }
-  .tools .swatch {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    background: none;
-    border: 1px solid var(--cn-line-focus);
-    border-radius: var(--cn-radius-ctl);
-    cursor: pointer;
-  }
-  .tools .hex {
-    box-sizing: content-box;
-    width: 8ch;
-    height: 20px;
-    padding: 2px 6px;
-    font-size: 12px;
-    color: var(--cn-fg);
-    background: none;
-    border: 1px solid var(--cn-line);
-    border-radius: var(--cn-radius-ctl);
-  }
-  .tools .swatch:focus-visible,
-  .tools .hex:focus-visible { border-color: var(--cn-accent); outline: none; }
   .tools .apply { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .tools .apply:hover:not(:disabled) { color: var(--cn-accent-fg); background: var(--cn-accent); }
   .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--cn-line); }
@@ -770,15 +565,4 @@
   }
   .side:focus-visible { outline: 2px solid var(--cn-fg); }
   .expansion { position: absolute; border: 2px dashed var(--cn-accent); pointer-events: none; }
-  textarea {
-    position: absolute;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    white-space: pre;
-    background: none;
-    border: 0;
-    outline: 1px dashed var(--cn-accent);
-    resize: none;
-  }
 </style>

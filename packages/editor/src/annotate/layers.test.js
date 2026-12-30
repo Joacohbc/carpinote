@@ -51,6 +51,7 @@ it("finds the original among the associated files", () => {
 it("builds shapes from drags in any direction and ignores clicks", () => {
   expect(shapeFromDrag("arrow", { x: 9.6, y: 1 }, { x: 0, y: 30 }, style)).toEqual({ type: "arrow", x1: 10, y1: 1, x2: 0, y2: 30, ...style });
   expect(shapeFromDrag("rect", { x: 50, y: 40 }, { x: 10, y: 5 }, style)).toEqual({ type: "rect", x: 10, y: 5, w: 40, h: 35, ...style });
+  expect(shapeFromDrag("line", { x: 9.6, y: 1 }, { x: 0, y: 30 }, style)).toEqual({ type: "pen", points: [10, 1, 0, 30], ...style });
   expect(shapeFromDrag("rect", { x: 5, y: 5 }, { x: 6, y: 6 }, style)).toBeNull();
 });
 
