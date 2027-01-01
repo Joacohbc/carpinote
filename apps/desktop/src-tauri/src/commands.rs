@@ -7,6 +7,8 @@ use crate::codecs::{self, CodecTable};
 use crate::export::{ExportRequest, ExportedNote};
 use crate::locale::{self, Locale};
 use crate::resources::{is_note_extension, NOTE_EXTENSIONS};
+use crate::screen::{self, Source};
+use crate::screen_ffmpeg::{self, Area, Recorder};
 use crate::state::{
     AppState, CheckpointAssetInput, CheckpointInput, CloseGuard, JumpedDocument, NewDocument,
     OpenedDocument, PreparedSave, SavedDocument, StagedAsset, StagedAssetRef,
@@ -18,6 +20,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Manager, State};
 
 type SharedState<'a> = State<'a, Arc<AppState>>;
+type SharedRecorder<'a> = State<'a, Arc<Recorder>>;
 
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -657,8 +660,94 @@ pub fn take_pending_open(state: SharedState<'_>) -> Vec<String> {
 }
 
 #[tauri::command]
-pub async fn screen_shareable() -> Result<bool, String> {
-    blocking(|| Ok(crate::screen::is_shareable())).await
+pub async fn screen_source() -> Result<Source, String> {
+    blocking(|| Ok(screen::source())).await
+}
+
+/// Records the monitor where the window is, after the user accepts it. None when they do not.
+#[tauri::command]
+pub async fn screen_record_start(
+    window: tauri::WebviewWindow,
+    state: SharedState<'_>,
+    recorder: SharedRecorder<'_>,
+    locale: Option<String>,
+) -> Result<Option<u64>, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let state = state.inner().clone();
+    let recorder = recorder.inner().clone();
+    let labels = command_locale(locale);
+    blocking(move || {
+        let display =
+            screen::x11_display().ok_or("este escritorio no permite grabar la pantalla")?;
+        let dir = state.recording_dir()?;
+        let has_sound = screen_ffmpeg::has_system_sound();
+        let shown = window
+            .current_monitor()
+            .ok()
+            .flatten()
+            .ok_or("no se encontró el monitor de la ventana")?;
+        let name = shown.name().map_or("", |name| name.as_str());
+        let text = labels.record_screen(name, shown.size().width, shown.size().height, has_sound);
+        let is_accepted = window
+            .dialog()
+            .message(text.message)
+            .title(text.title)
+            .parent(&window)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                text.accept.into(),
+                text.cancel.into(),
+            ))
+            .blocking_show();
+        if !is_accepted {
+            return Ok(None);
+        }
+        let area = Area {
+            x: shown.position().x,
+            y: shown.position().y,
+            width: shown.size().width,
+            height: shown.size().height,
+        };
+        let has_room = {
+            let dir = dir.clone();
+            Box::new(move || state.recording_dir_has_room(&dir))
+        };
+        recorder
+            .start(&dir, &display, area, has_sound, has_room)
+            .map(Some)
+    })
+    .await
+}
+
+/// Answers when the recording ends, also by itself.
+#[tauri::command]
+pub async fn screen_record_wait(recorder: SharedRecorder<'_>, id: u64) -> Result<(), String> {
+    let recorder = recorder.inner().clone();
+    blocking(move || {
+        recorder.wait(id);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn screen_record_stop(
+    state: SharedState<'_>,
+    recorder: SharedRecorder<'_>,
+    id: u64,
+) -> Result<Response, String> {
+    let state = state.inner().clone();
+    let recorder = recorder.inner().clone();
+    blocking(move || {
+        recorder
+            .stop(id, |size| state.ensure_recording_memory(size))
+            .map(Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn screen_record_cancel(recorder: SharedRecorder<'_>, id: u64) {
+    recorder.cancel(id);
 }
 
 #[tauri::command]

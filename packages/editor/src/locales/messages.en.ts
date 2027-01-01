@@ -374,4 +374,13 @@ export default {
   "suma de verificación": "checksum",
   "no se pudo hacer ejecutable {}: {e}": "could not make {1} executable: {2}",
   "reinicio: {e}": "restart: {1}",
+  "este escritorio no permite grabar la pantalla": "this desktop does not allow recording the screen",
+  "no se encontró el monitor de la ventana": "could not find the monitor of the window",
+  "no se pudo crear el archivo de la grabación: {error}": "could not create the recording file: {1}",
+  "no se pudo iniciar ffmpeg: {error}": "could not start ffmpeg: {1}",
+  "ffmpeg no entregó ninguna imagen de la pantalla": "ffmpeg gave no image of the screen",
+  "la grabación ya no existe": "the recording no longer exists",
+  "no se pudo leer la grabación: {error}": "could not read the recording: {1}",
+  "no hay memoria libre suficiente para insertar la grabación":
+    "not enough free memory to insert the recording",
 };

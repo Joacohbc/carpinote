@@ -20,7 +20,7 @@ Módulos:
 | `pnpm` | Gestor de paquetes del workspace (`pnpm-workspace.yaml`). |
 | `c-cpp` | Compiladores y enlazadores para compilar dependencias nativas. |
 
-`.devcontainer-scripts/tauri-deps.sh` (versionado en git) instala `libwebkit2gtk-4.1-dev`, GTK, `librsvg2-dev`, `librsvg2-bin`, `pkg-config`, `build-essential`, Xvfb, `xdotool` y utilidades de X11 que necesitan Tauri y las pruebas bajo Xvfb.
+`.devcontainer-scripts/tauri-deps.sh` (versionado en git) instala `libwebkit2gtk-4.1-dev`, GTK, `librsvg2-dev`, `librsvg2-bin`, `pkg-config`, `build-essential`, Xvfb, `xdotool`, `ffmpeg` (solo para las pruebas de grabación) y utilidades de X11 que necesitan Tauri y las pruebas bajo Xvfb.
 
 Herramientas de WASM dentro del contenedor (nunca en el host):
 

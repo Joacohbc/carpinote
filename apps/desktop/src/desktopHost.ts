@@ -32,6 +32,7 @@ import type {
   SaveRequest,
   SaveResult,
   ScreenEnv,
+  ScreenRecording,
   Translate,
 } from "carpinote-editor";
 import type {
@@ -44,6 +45,7 @@ import type {
   InstalledUpdate,
   JumpedDocument,
   Platform,
+  ScreenSource,
   StagedAssetRef,
   StagedFile,
   UpdateInfo,
@@ -353,6 +355,7 @@ export function createDesktopHost({
   let currentLang: Language = lang;
   let cachedCodecs: CodecTable | null = null;
   let untitledSequence = 0;
+  let screenSource: ScreenSource = "none";
   const invoke = async <Name extends CommandName>(
     ...args: [cmd: Name, args?: InvokeArgs, options?: InvokeOptions]
   ): Promise<Commands[Name]> => {
@@ -735,6 +738,22 @@ export function createDesktopHost({
     openCancelled: () => closeFile(),
   };
 
+  /** The backend asks first, so nothing is recorded without the user knowing which monitor it is. */
+  async function recordMonitor(): Promise<ScreenRecording | null> {
+    const id = await invoke("screen_record_start", { locale: currentLang });
+    if (id == null) return null;
+    return {
+      ended: invoke("screen_record_wait", { id }).catch(() => {}),
+      async stop() {
+        const bytes = toBytes(await invoke("screen_record_stop", { id }));
+        return bytes.length ? { extension: "mp4", blob: new Blob([bytes as BlobPart], { type: "video/mp4" }) } : null;
+      },
+      cancel() {
+        void invoke("screen_record_cancel", { id }).catch(() => {});
+      },
+    };
+  }
+
   const system: DesktopHostSystem = {
     clipboard: {
       writeImage: (imageBytes) => clipboard.writeImage(imageBytes),
@@ -766,7 +785,11 @@ export function createDesktopHost({
     async print() {
       await invoke("note_print");
     },
-    ...(canRecordScreen(screenEnv) ? { recordScreen: () => recordScreen(screenEnv), canRecordScreen: () => invoke("screen_shareable") } : {}),
+    recordScreen: () => screenSource === "ffmpeg" ? recordMonitor() : recordScreen(screenEnv),
+    async canRecordScreen() {
+      screenSource = await invoke("screen_source");
+      return screenSource === "ffmpeg" || (screenSource === "webview" && canRecordScreen(screenEnv));
+    },
     clearExports: () => invoke("exports_clear"),
     async readNotices() {
       const response = await fetch("./THIRD_PARTY_NOTICES.txt");

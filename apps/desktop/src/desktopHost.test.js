@@ -736,10 +736,89 @@ describe("screen recording", () => {
   };
 
   it("is offered only when the webview has it, and asks whether the system shares the screen", async () => {
-    expect(makeHost({ screenEnv: {} }).host.system.recordScreen).toBeUndefined();
-    const { host, invoke } = makeHost({ screenEnv });
-    expect(host.system.recordScreen).toBeTypeOf("function");
+    const answer = async (source, env) => {
+      const { host, invoke } = makeHost({ screenEnv: env });
+      invoke.mockResolvedValue(source);
+      const can = await host.system.canRecordScreen();
+      expect(invoke.mock.lastCall[0]).toBe("screen_source");
+      return can;
+    };
+    expect(await answer("webview", screenEnv)).toBe(true);
+    expect(await answer("webview", {})).toBe(false);
+    expect(await answer("none", screenEnv)).toBe(false);
+    expect(await answer("ffmpeg", {})).toBe(true);
+  });
+
+  it("uses the picker of the system when there is one", async () => {
+    const getDisplayMedia = vi.fn().mockRejectedValue(Object.assign(new Error("no"), { name: "NotAllowedError" }));
+    const { host, invoke } = makeHost({ screenEnv: { ...screenEnv, navigator: { mediaDevices: { getDisplayMedia } } } });
+    invoke.mockResolvedValue("webview");
     await host.system.canRecordScreen();
-    expect(invoke.mock.lastCall[0]).toBe("screen_shareable");
+    expect(await host.system.recordScreen()).toBeNull();
+    expect(getDisplayMedia).toHaveBeenCalledOnce();
+    expect(invoke).not.toHaveBeenCalledWith("screen_record_start", expect.anything());
+  });
+
+  describe("with ffmpeg", () => {
+    async function ffmpegHost(answers) {
+      const made = makeHost({ screenEnv: {} });
+      made.invoke.mockImplementation(async (cmd, args) => {
+        if (cmd === "screen_source") return "ffmpeg";
+        return typeof answers[cmd] === "function" ? answers[cmd](args) : answers[cmd];
+      });
+      await made.host.system.canRecordScreen();
+      return made;
+    }
+
+    it("returns the video of the monitor when it stops", async () => {
+      let end;
+      const { host, invoke } = await ffmpegHost({
+        screen_record_start: 7,
+        screen_record_wait: () => new Promise((resolve) => { end = resolve; }),
+        screen_record_stop: () => { end(); return new Uint8Array([1, 2, 3]).buffer; },
+      });
+      const recording = await host.system.recordScreen();
+      expect(invoke).toHaveBeenCalledWith("screen_record_start", { locale: "es" });
+      const { extension, blob } = await recording.stop();
+      await recording.ended;
+      expect(extension).toBe("mp4");
+      expect(blob.type).toBe("video/mp4");
+      expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([1, 2, 3]);
+      expect(invoke).toHaveBeenCalledWith("screen_record_stop", { id: 7 });
+    });
+
+    it("records nothing when the user does not accept", async () => {
+      const { host, invoke } = await ffmpegHost({ screen_record_start: null });
+      expect(await host.system.recordScreen()).toBeNull();
+      expect(invoke.mock.lastCall[0]).toBe("screen_record_start");
+    });
+
+    it("tells when it ends by itself, and an empty one has no file", async () => {
+      const { host } = await ffmpegHost({ screen_record_start: 1, screen_record_stop: new ArrayBuffer(0) });
+      const recording = await host.system.recordScreen();
+      await recording.ended;
+      expect(await recording.stop()).toBeNull();
+    });
+
+    it("can be stopped again when the video could not be read", async () => {
+      let tries = 0;
+      const { host } = await ffmpegHost({
+        screen_record_start: 1,
+        screen_record_stop: () => {
+          tries += 1;
+          if (tries === 1) throw "no hay memoria libre suficiente para insertar la grabación";
+          return new Uint8Array([1]).buffer;
+        },
+      });
+      const recording = await host.system.recordScreen();
+      await expect(recording.stop()).rejects.toThrow("not enough free memory");
+      expect((await recording.stop()).blob.size).toBe(1);
+    });
+
+    it("forgets it when it is cancelled", async () => {
+      const { host, invoke } = await ffmpegHost({ screen_record_start: 3 });
+      (await host.system.recordScreen()).cancel();
+      expect(invoke).toHaveBeenCalledWith("screen_record_cancel", { id: 3 });
+    });
   });
 });

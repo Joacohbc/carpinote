@@ -87,6 +87,9 @@ export interface InstalledUpdate {
   version: string;
 }
 
+/** Who records the screen: the webview with the picker of the system, `ffmpeg` on X11, or nobody. */
+export type ScreenSource = "webview" | "ffmpeg" | "none";
+
 export interface Commands {
   app_info: AppInfo;
   codec_table: CodecTable;
@@ -122,7 +125,11 @@ export interface Commands {
   clipboard_write_image: void;
   clipboard_read_image: unknown;
   clipboard_read_text: string;
-  screen_shareable: boolean;
+  screen_source: ScreenSource;
+  screen_record_start: number | null;
+  screen_record_wait: void;
+  screen_record_stop: unknown;
+  screen_record_cancel: void;
   system_fonts: string[];
   exports_clear: number;
   app_icon_set: void;

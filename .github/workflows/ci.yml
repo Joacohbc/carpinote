@@ -80,7 +80,9 @@ jobs:
             libssl-dev \
             pkg-config \
             build-essential \
-            file
+            file \
+            ffmpeg \
+            xvfb
 
       - name: Install wasm-bindgen-cli
         shell: bash

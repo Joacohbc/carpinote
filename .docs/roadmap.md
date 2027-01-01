@@ -26,4 +26,4 @@ Los puntos son independientes. Corren en paralelo solo si tocan archivos distint
 N12 y N14 son mejoras para después de v1, no prioritarias ahora.
 
 - **N12 — Notas de ejemplo (`.carpi`).** Incluir notas de ejemplo listas para abrir (en el repositorio, la versión web y/o desde la pantalla inicial) que muestren bloques, formato, tablas redimensionables, enlaces, código, chips de imágenes/archivos/pegados y capacidades del formato para descubrir qué se puede hacer con carpinote.
-- **N14 — Sonido al grabar la pantalla en Linux y macOS.** Hoy graban solo la imagen ([D51](architecture.md#6-decisiones)). Falta también probar en Linux con un escritorio Wayland real y GPU.
+- **N14 — Sonido al grabar la pantalla en Linux y macOS.** Hoy graban solo la imagen ([D51](architecture.md#6-decisiones)), salvo en X11 con `ffmpeg` ([D53](architecture.md#6-decisiones)). Falta también probar en Linux con un escritorio Wayland real y GPU.
