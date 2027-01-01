@@ -29,7 +29,7 @@ describe("static web build output", () => {
     const single = NOTICES_TEMPLATE.exec(readFileSync(singlePath, "utf8"))?.[1]
       .replaceAll("&lt;", "<").replaceAll("&amp;", "&");
     for (const notices of [site, single]) {
-      for (const name of ["react 19", "mediabunny 1", "svelte 5", "@excalidraw/excalidraw 0", "@mermaid-js/mermaid-base 13", "@radix-ui/", "pele 1", "zip 2", "Rust standard library", "Excalifont", "Lucide icons", "Simple Icons"]) {
+      for (const name of ["react 19", "mediabunny 1", "svelte 5", "@excalidraw/excalidraw 0", "@mermaid-js/mermaid-base 13", "@radix-ui/", "pele 1", "zip 2", "Rust standard library", "Excalifont", "Tabler Icons", "Simple Icons"]) {
         expect(notices, name).toMatch(new RegExp(`^${name}`, "m"));
       }
       expect(notices).toContain("SIL OPEN FONT LICENSE");

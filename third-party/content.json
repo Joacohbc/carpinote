@@ -20,7 +20,7 @@
   },
   "content": [
     { "name": "Rust standard library", "license": "MIT OR Apache-2.0", "text": "rust.txt", "source": "https://github.com/rust-lang/rust" },
-    { "name": "Lucide icons", "version": "1.96.0", "license": "ISC AND MIT", "text": "../../packages/editor/src/icons/LICENSE", "source": "https://github.com/lucide-icons/lucide" },
+    { "name": "Tabler Icons", "version": "3.65.0", "license": "MIT", "text": "../../packages/editor/src/icons/LICENSE", "source": "https://github.com/tabler/tabler-icons" },
     { "name": "Simple Icons", "version": "16.41.0", "license": "CC0-1.0", "text": "simple-icons.txt", "source": "https://github.com/simple-icons/simple-icons" },
     { "name": "Excalifont", "license": "OFL-1.1", "text": "excalifont.txt", "source": "https://plus.excalidraw.com/excalifont" },
     { "name": "Virgil", "license": "OFL-1.1", "text": "virgil.txt", "source": "https://github.com/excalidraw/virgil" },
