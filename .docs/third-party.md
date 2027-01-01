@@ -42,7 +42,7 @@ capy es el proyecto del mismo autor y la implementación de referencia del forma
 | `app/src/viewers/tableWidths.js` y `tableWidths.test.js` | `packages/editor/src/document/tableWidths.ts` y `tableWidths.test.js` |
 | `app/src/viewers/tableDom.js` y `tableDom.test.js` | `packages/editor/src/editor/tableDom.ts` y `tableDom.test.js` |
 | `app/src/lib/i18n.js` y las claves de notas de `app/src/lib/locales/en.js` | `packages/editor/src/i18n.ts` y `locales/en.ts` |
-| `app/src/lib/Icon.svelte` (geometría Lucide-style de los íconos usados) | `packages/editor/src/ui/Icon.svelte` y `ui/icons.ts` |
+| `app/src/lib/Icon.svelte` (forma de dibujar los íconos) | `packages/editor/src/ui/Icon.svelte` y `ui/icons.ts` |
 | `app/src/theme.css` (tokens de color, tipografía y forma) | `packages/editor/src/theme.css` con prefijo `--cn-*` |
 
 Desde el PR #22 de capy (2026-12-21) capy consume el core, el historial y `packages/editor` de este repo (en la revisión que fija se llaman `capynote-*`) por ruta relativa a un checkout hermano, con la revisión fijada por SHA en su `.capynote-rev`; el editor duplicado de `app/src/notes` se eliminó y los bugs se arreglan solo en `packages/editor`.
@@ -51,7 +51,7 @@ Desde el PR #22 de capy (2026-12-21) capy consume el core, el historial y `packa
 
 | Contenido | Origen | Licencia | Dónde vive |
 | --- | --- | --- | --- |
-| Iconos de la interfaz | `lucide-static` 1.96.0, sin cambios en las figuras; © Lucide Contributors, y algunos de Feather, © Cole Bemis | ISC y MIT | `packages/editor/src/icons/*.svg`, con su `LICENSE` |
+| Iconos de la interfaz | `@tabler/icons` 3.65.0 (contorno), sin el rectángulo transparente de fondo y con grosor 1,8; © Paweł Kuna | MIT | `packages/editor/src/icons/*.svg`, con su `LICENSE` |
 | Iconos de sitios | `simple-icons` 16.41.0, sin cambios | CC0-1.0 | `packages/editor/src/icons/sites/*.svg` |
 | Excalifont | Excalidraw, © 2024 Excalidraw | OFL-1.1, según [su página](https://plus.excalidraw.com/excalifont); el archivo no la declara | Dentro de `@excalidraw/excalidraw` |
 | Virgil | [excalidraw/virgil](https://github.com/excalidraw/virgil), © 2021 Ellinor Rapp; el archivo declara © 2011 Your Own Font Foundry | OFL-1.1 | Dentro de `@excalidraw/excalidraw` |
@@ -61,7 +61,7 @@ Desde el PR #22 de capy (2026-12-21) capy consume el core, el historial y `packa
 | Cascadia Code | © Microsoft | OFL-1.1 | Dentro de `@excalidraw/excalidraw` |
 | Comic Shanns | © 2018 Shannon Miwa | MIT | Dentro de `@excalidraw/excalidraw` |
 
-- Ni `lucide-static` ni `simple-icons` son dependencias: solo se usaron para extraer las figuras. Son propios los iconos `restore`, `pixelate`, `number`, `rowAdd`, `rowRemove`, `columnAdd` y `columnRemove`.
+- Ni `@tabler/icons` ni `simple-icons` son dependencias: solo se usaron para extraer las figuras. Cada archivo guarda el nombre que usa el código (`save.svg` es `device-floppy` de Tabler).
 - Algunos logos de `simple-icons` tienen licencia propia en su `data/simple-icons.json`: se comprueba al agregar un sitio. Rust quedó fuera por eso (CC-BY-SA-4.0). Los logotipos siguen siendo marcas de sus titulares.
 - Las fuentes que usa un dibujo quedan incrustadas en su SVG.
 - **No se distribuyen** Xiaolai SC (12,7 MB; el texto chino, japonés y coreano usa la fuente del sistema) ni Liberation Sans (la versión 1.05 del paquete es GPL-2.0 con excepciones). Un test del build comprueba las dos ([D31](architecture.md#6-decisiones)).
