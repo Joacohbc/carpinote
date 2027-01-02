@@ -339,6 +339,24 @@ impl AppState {
             .map_err(|_| "no hay memoria libre suficiente para pegar el portapapeles".to_string())
     }
 
+    /// The private folder where a recording is written, once there is room to start one.
+    pub fn recording_dir(&self) -> Result<PathBuf, String> {
+        ensure_private_data_dirs(&self.root)?;
+        let dir = self.root.join("recordings");
+        ensure_private_dir(&dir)?;
+        self.ensure_space(&dir, 0)?;
+        Ok(dir)
+    }
+
+    pub fn recording_dir_has_room(&self, dir: &Path) -> bool {
+        self.ensure_space(dir, 0).is_ok()
+    }
+
+    pub fn ensure_recording_memory(&self, needed: u64) -> Result<(), String> {
+        self.ensure_memory(needed)
+            .map_err(|_| "no hay memoria libre suficiente para insertar la grabación".to_string())
+    }
+
     pub fn push_pending_open(&self, path: String) {
         if let Ok(mut pending) = self.pending_open.lock() {
             pending.push(path);

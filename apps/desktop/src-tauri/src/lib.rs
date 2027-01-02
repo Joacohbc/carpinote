@@ -12,6 +12,7 @@ mod fonts;
 mod locale;
 mod resources;
 mod screen;
+mod screen_ffmpeg;
 mod state;
 mod update;
 #[cfg(target_os = "linux")]
@@ -29,7 +30,8 @@ use commands::{
     draft_save, exports_clear, file_pick_media, file_pick_open, file_pick_save, history_checkpoint,
     history_export, history_jump, history_read_doc, history_stage_assets, history_status,
     note_copy_export, note_print, note_save_export, open_url, preferences_read, preferences_write,
-    read_picked_file, read_staged_asset, screen_shareable, set_locale, stage_asset, system_fonts,
+    read_picked_file, read_staged_asset, screen_record_cancel, screen_record_start,
+    screen_record_stop, screen_record_wait, screen_source, set_locale, stage_asset, system_fonts,
     take_pending_open, trash_file, window_close, window_drag, window_minimize, window_state,
     window_toggle_maximize,
 };
@@ -174,6 +176,7 @@ pub fn run() {
         .on_permission_request(|_webview, kind| screen::permission(kind))
         .manage(state)
         .manage(state::CloseGuard::new())
+        .manage(Arc::new(screen_ffmpeg::Recorder::default()))
         .manage(Mutex::new(None::<commands::WindowState>))
         .invoke_handler(tauri::generate_handler![
             app_info,
@@ -213,7 +216,11 @@ pub fn run() {
             open_url,
             system_fonts,
             take_pending_open,
-            screen_shareable,
+            screen_source,
+            screen_record_start,
+            screen_record_wait,
+            screen_record_stop,
+            screen_record_cancel,
             preferences_read,
             preferences_write,
             set_locale,
@@ -292,6 +299,11 @@ pub fn run() {
     };
 
     app.run(move |app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            app_handle
+                .state::<Arc<screen_ffmpeg::Recorder>>()
+                .cancel_all();
+        }
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Opened { urls } = event {
             for url in urls {
@@ -304,8 +316,6 @@ pub fn run() {
                 }
             }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (app_handle, event);
     });
 }
 

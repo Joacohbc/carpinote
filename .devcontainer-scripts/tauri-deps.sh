@@ -19,6 +19,7 @@ sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommend
   x11-apps \
   netpbm \
   xdotool \
+  ffmpeg \
   procps \
   fonts-dejavu-core \
   fonts-noto-cjk

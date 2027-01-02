@@ -48,6 +48,45 @@ impl Locale {
         }
     }
 
+    pub fn record_screen(
+        self,
+        monitor: &str,
+        width: u32,
+        height: u32,
+        has_sound: bool,
+    ) -> RecordScreenStrings {
+        let monitor = format!("{monitor} ({width} × {height})");
+        let monitor = monitor.trim();
+        match self {
+            Locale::Es => {
+                let sound = if has_sound {
+                    "con el sonido del sistema y sin micrófono"
+                } else {
+                    "sin sonido"
+                };
+                RecordScreenStrings {
+                    title: "Grabar la pantalla",
+                    message: format!("Se grabará todo el monitor {monitor}, {sound}. Se verá cualquier ventana o notificación que aparezca en él."),
+                    accept: "Grabar",
+                    cancel: "Cancelar",
+                }
+            }
+            Locale::En => {
+                let sound = if has_sound {
+                    "with the system sound and no microphone"
+                } else {
+                    "without sound"
+                };
+                RecordScreenStrings {
+                    title: "Record the screen",
+                    message: format!("The whole monitor {monitor} will be recorded, {sound}. Any window or notification that appears on it will be visible."),
+                    accept: "Record",
+                    cancel: "Cancel",
+                }
+            }
+        }
+    }
+
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn menu(self) -> MenuStrings {
         match self {
@@ -73,6 +112,14 @@ impl Locale {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordScreenStrings {
+    pub title: &'static str,
+    pub message: String,
+    pub accept: &'static str,
+    pub cancel: &'static str,
+}
+
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MenuStrings {
@@ -95,6 +142,17 @@ pub fn resolve(locale: Option<&str>) -> Locale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_what_will_be_recorded_before_recording() {
+        let es = Locale::Es.record_screen("HDMI-1", 1920, 1080, true);
+        assert!(es.message.contains("HDMI-1 (1920 × 1080)"));
+        assert!(es.message.contains("con el sonido del sistema"));
+        let en = Locale::En.record_screen("", 800, 600, false);
+        assert!(en
+            .message
+            .contains("monitor (800 × 600) will be recorded, without sound"));
+    }
 
     #[test]
     fn locale_table_has_spanish_and_english_chrome_strings() {
