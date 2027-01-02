@@ -16,7 +16,7 @@ carpinote es un editor de notas `.carpi`: texto con formato, tablas, imágenes, 
 | --- | --- |
 | Autor | Única persona que usa la app: crea, edita y guarda sus notas. No hay cuentas, servidor ni colaboración. |
 | Host | El entorno donde corre el editor (web, escritorio o capy). Mueve bytes y ofrece portapapeles, diálogos y acciones propias ([architecture.md §3](architecture.md#3-notehost)). |
-| Agente de IA | Lee la nota exportada como Markdown (`note.md` o el prompt que arma capy). No escribe notas. |
+| Agente de IA | Lee la nota exportada como Markdown (`note.md` o el prompt que arma capy). Solo escribe notas a través de un host, en Markdown ([architecture.md D55](architecture.md#6-decisiones)). |
 
 ## 3. Flujos
 

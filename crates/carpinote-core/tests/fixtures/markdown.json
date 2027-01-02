@@ -1,0 +1,262 @@
+[
+{
+ "name": "nothing",
+ "markdown": ["", "  ", "\ufeff"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": []}
+ ]}
+},
+{
+ "name": "headings",
+ "markdown": ["# One", "###### Six  ", "####### Seven", "#NoSpace", "#"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "heading", "level": 1, "children": [{"type": "text", "text": "One", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "heading", "level": 6, "children": [{"type": "text", "text": "Six", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "####### Seven #NoSpace #", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "paragraphs join their lines",
+ "markdown": ["first", "  second ", "", "third\r", "- item", "after", "> quote", "1. one", ">not a quote", "-not an item"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "first   second ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "third", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "children": [{"type": "text", "text": "item", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "after", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "quote", "children": [{"type": "text", "text": "quote", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "numbered", "children": [{"type": "text", "text": "one", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "quote", "children": [{"type": "text", "text": "not a quote", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "-not an item", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "a list with levels",
+ "markdown": ["- a", "  - b", "    * c", "            - deep", "\t\t1. tab", "10. ten", "- ", "-"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "bullet", "children": [{"type": "text", "text": "a", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "indent": 1, "children": [{"type": "text", "text": "b", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "indent": 2, "children": [{"type": "text", "text": "c", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "indent": 4, "children": [{"type": "text", "text": "deep", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "numbered", "indent": 1, "children": [{"type": "text", "text": "tab", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "numbered", "children": [{"type": "text", "text": "ten", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "children": []},
+  {"type": "paragraph", "children": [{"type": "text", "text": "-", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "tasks",
+ "markdown": ["- [ ] open", "  - [x] done", "* [X] Done", "- [ ]", "- [y] no", "- [x]no"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "check", "checked": false, "children": [{"type": "text", "text": "open", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "check", "indent": 1, "checked": true, "children": [{"type": "text", "text": "done", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "check", "checked": true, "children": [{"type": "text", "text": "Done", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "children": [{"type": "text", "text": "[ ]", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "children": [{"type": "text", "text": "[y] no", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "children": [{"type": "text", "text": "[x]no", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "quotes",
+ "markdown": ["> one", ">two", ">", "> > three"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "quote", "children": [{"type": "text", "text": "one", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "quote", "children": [{"type": "text", "text": "two", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "quote", "children": []},
+  {"type": "quote", "children": [{"type": "text", "text": "> three", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "code",
+ "markdown": ["```js", "let a = 1;", "", "  # not a heading", "```", "```", "", "```", "```", "without end", "**x**"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "codeblock", "children": [{"type": "text", "text": "let a = 1;\n\n  # not a heading", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "codeblock", "children": []},
+  {"type": "codeblock", "children": [{"type": "text", "text": "without end\n**x**", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "dividers",
+ "markdown": ["---", "-----", "--", "text", "---"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "divider"},
+  {"type": "divider"},
+  {"type": "paragraph", "children": [{"type": "text", "text": "-- text", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "divider"}
+ ]}
+},
+{
+ "name": "a table",
+ "markdown": ["| A | **B** |", "|---|:-:|", "| 1 | `x` |", "| only one |", "||", "after"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "table", "rows": [[[{"type": "text", "text": "A", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}], [{"type": "text", "text": "B", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]], [[{"type": "text", "text": "1", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}], [{"type": "text", "text": "x", "bold": false, "italic": false, "underline": false, "strike": false, "code": true, "link": null}]], [[{"type": "text", "text": "only one", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]], [[]]]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "after", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "a bar inside a cell",
+ "markdown": ["| A | B |", "| --- | --- |", "| a \\| b | c\\|", "| \\\\| x |"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "table", "rows": [[[{"type": "text", "text": "A", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}], [{"type": "text", "text": "B", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]], [[{"type": "text", "text": "a | b", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}], [{"type": "text", "text": "c|", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]], [[{"type": "text", "text": "\\| x", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]]]}
+ ]}
+},
+{
+ "name": "not a table",
+ "markdown": ["| A | B |", "| 1 | 2 |", "|--|"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "| A | B |", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "table", "rows": [[[{"type": "text", "text": "1", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}], [{"type": "text", "text": "2", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]]]}
+ ]}
+},
+{
+ "name": "marks",
+ "markdown": ["**bold** *italic* ~~gone~~ <u>under</u> `code`", "", "**a *b* ~~c~~ <u>d</u> `e`** f", "", "***both***", "", "`**not bold**`"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "bold", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "italic", "bold": false, "italic": true, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "gone", "bold": false, "italic": false, "underline": false, "strike": true, "code": false, "link": null}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "under", "bold": false, "italic": false, "underline": true, "strike": false, "code": false, "link": null}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "code", "bold": false, "italic": false, "underline": false, "strike": false, "code": true, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "a ", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "b", "bold": true, "italic": true, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " ", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "c", "bold": true, "italic": false, "underline": false, "strike": true, "code": false, "link": null}, {"type": "text", "text": " ", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "d", "bold": true, "italic": false, "underline": true, "strike": false, "code": false, "link": null}, {"type": "text", "text": " ", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "e", "bold": true, "italic": false, "underline": false, "strike": false, "code": true, "link": null}, {"type": "text", "text": " f", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "*both", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "*", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "**not bold**", "bold": false, "italic": false, "underline": false, "strike": false, "code": true, "link": null}]}
+ ]}
+},
+{
+ "name": "marks without an end",
+ "markdown": ["**a", "", "*b", "", "`c", "", "~~d", "", "<u>e", "", "**** `` ~~~~ <u></u> 2 * 3"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "**a", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "*b", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "`c", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "~~d", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "<u>e", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "***", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " `` ~~~~ <u></u> 2 ", "bold": false, "italic": true, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " 3", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "equal marks are one text",
+ "markdown": ["**a****b** *c**d*"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "ab", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "cd", "bold": false, "italic": true, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "links",
+ "markdown": ["[a](https://a.com) **[b](http://b.com/x?y=1#z)** [c](mailto:c@d.e) [ d ]( https://d.com )", "", "[a \\[b\\] c](https://a.com/%28y%29) [](https://e.com) [x]() [y] (z)"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "a", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://a.com"}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "b", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": "http://b.com/x?y=1#z"}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "c", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "mailto:c@d.e"}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " d ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://d.com"}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "a [b] c", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://a.com/%28y%29"}, {"type": "text", "text": " [](https://e.com) [x]() [y] (z)", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "links that are not safe",
+ "markdown": ["[a](javascript:alert) [b](file:///etc/x) [c](/local) [d](HTTPS://D.com) [e](http://) [h](http://[z]) [f](https://h:99999) [g](https://u:p@h:80/x)"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "a b c ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "d", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "HTTPS://D.com"}, {"type": "text", "text": " e h f ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "g", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://u:p@h:80/x"}]}
+ ]}
+},
+{
+ "name": "a bracket after a backslash",
+ "markdown": ["[a\\](https://a.com) [b\\]](https://b.com) ![c\\](a.png)"],
+ "chips": [{"archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "Before", "width": 10, "height": 20, "sizeBytes": 5}],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "a](https://a.com) [b]", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://b.com"}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "c\\", "width": 10, "height": 20, "sizeBytes": 5}]}
+ ]}
+},
+{
+ "name": "an image by its path and by its name",
+ "markdown": ["text ![Alt \\[1\\]](assets/01-a.png) more", "", "![](./a.png)", "", "**![in bold](a.png)**", "", "![lost](b.png) ![web](https://a.com/a.gif)"],
+ "chips": [{"archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "Before", "width": 10, "height": 20, "sizeBytes": 5}],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "text ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "Alt [1]", "width": 10, "height": 20, "sizeBytes": 5}, {"type": "text", "text": " more", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "Before", "width": 10, "height": 20, "sizeBytes": 5}]},
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "in bold", "width": 10, "height": 20, "sizeBytes": 5}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "an image in a table and in a list",
+ "markdown": ["- ![](a.png)", "", "| ![x](a.png) |", "|---|"],
+ "chips": [{"archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "Before", "width": 10, "height": 20, "sizeBytes": 5}],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "bullet", "children": [{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "Before", "width": 10, "height": 20, "sizeBytes": 5}]},
+  {"type": "table", "rows": [[[{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "x", "width": 10, "height": 20, "sizeBytes": 5}]]]}
+ ]}
+},
+{
+ "name": "a video and a sound",
+ "markdown": ["[Video: The demo](assets/01-demo.mp4) and [Audio: Voice](voice.mp3)", "", "![](demo.mp4)", "", "[Video: lost](other.mp4) [Video: web](https://a.com/v)"],
+ "chips": [{"archivePath": "assets/01-demo.mp4", "assetName": "demo.mp4", "width": 10, "height": 20, "sizeBytes": 5}, {"archivePath": "assets/02-voice.mp3", "assetName": "voice.mp3", "width": 10, "height": 20, "sizeBytes": 5}],
+ "doc": {"version": 4, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-demo.mp4", "assetName": "demo.mp4", "caption": "The demo", "width": 10, "height": 20, "sizeBytes": 5, "media": "video"}, {"type": "text", "text": " and ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "chip", "archivePath": "assets/02-voice.mp3", "assetName": "voice.mp3", "caption": "Voice", "width": 10, "height": 20, "sizeBytes": 5, "media": "audio"}]},
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-demo.mp4", "assetName": "demo.mp4", "caption": "", "width": 10, "height": 20, "sizeBytes": 5, "media": "video"}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "Video: lost ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "Video: web", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://a.com/v"}]}
+ ]}
+},
+{
+ "name": "letters that are not English",
+ "markdown": ["# A\u00f1o \ud83d\ude00", "", "**\u00f1and\u00fa** \u2013 \u00abcaf\u00e9\u00bb \u00a0", "", "- \u65e5\u672c *\u8a9e*", "\u0085x \ufffc y"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "heading", "level": 1, "children": [{"type": "text", "text": "A\u00f1o \ud83d\ude00", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "\u00f1and\u00fa", "bold": true, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": " \u2013 \u00abcaf\u00e9\u00bb \u00a0", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "bullet", "children": [{"type": "text", "text": "\u65e5\u672c ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "\u8a9e", "bold": false, "italic": true, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "\u0085x  y", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "separators of lines that are not \\n",
+ "markdown": ["# a\u2028b", "- c\u2029d", "> e\rf", "1. g\u2028"],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "# a\u2028b", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "- c\u2029d", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "> e\rf", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "1. g\u2028", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "two backslashes before a bracket",
+ "markdown": ["![a\\\\](a.png) [b](https://b.com)", "", "[a\\\\](https://a.com) [b](https://b.com)", "", "[a\\](https://a.com) b\\] c"],
+ "chips": [{"archivePath": "assets/01-a.png", "assetName": "a.png", "width": 10, "height": 20, "sizeBytes": 5}],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "a\\\\", "width": 10, "height": 20, "sizeBytes": 5}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "b", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://b.com"}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "a\\](https://a.com) [b", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://b.com"}]},
+  {"type": "paragraph", "children": [{"type": "text", "text": "a\\", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://a.com"}, {"type": "text", "text": " b\\] c", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}]}
+ ]}
+},
+{
+ "name": "a link that ends like a file of the note",
+ "markdown": ["[Video: talk](https://example.com/demo.mp4) [Video: talk](./assets/01-demo.mp4)"],
+ "chips": [{"archivePath": "assets/01-demo.mp4", "assetName": "demo.mp4", "width": 10, "height": 20, "sizeBytes": 5}],
+ "doc": {"version": 4, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "Video: talk", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://example.com/demo.mp4"}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "chip", "archivePath": "assets/01-demo.mp4", "assetName": "demo.mp4", "caption": "talk", "width": 10, "height": 20, "sizeBytes": 5, "media": "video"}]}
+ ]}
+},
+{
+ "name": "a chip that says it is an image",
+ "markdown": ["![](a.png)"],
+ "chips": [{"archivePath": "assets/01-a.png", "assetName": "a.png", "width": 10, "height": 20, "sizeBytes": 5, "media": "image"}],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "", "width": 10, "height": 20, "sizeBytes": 5}]}
+ ]}
+},
+{
+ "name": "the name says what it is, not the path",
+ "markdown": ["![](clip.mp4)"],
+ "chips": [{"archivePath": "assets/01-clip.mp4", "assetName": "clip.mp4", "width": 1, "height": 2, "sizeBytes": 3}],
+ "doc": {"version": 4, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-clip.mp4", "assetName": "clip.mp4", "caption": "", "width": 1, "height": 2, "sizeBytes": 3, "media": "video"}]}
+ ]}
+},
+{
+ "name": "the last of two with the same name",
+ "markdown": ["![](a.png)"],
+ "chips": [{"archivePath": "assets/01-a.png", "assetName": "a.png", "width": 10, "height": 20, "sizeBytes": 5, "caption": "first"}, {"archivePath": "assets/01-a.png", "assetName": "a.png", "width": 10, "height": 20, "sizeBytes": 5, "caption": "second"}],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "chip", "archivePath": "assets/01-a.png", "assetName": "a.png", "caption": "second", "width": 10, "height": 20, "sizeBytes": 5}]}
+ ]}
+},
+{
+ "name": "a host with other letters",
+ "markdown": ["[x](https://caf%C3%A9.com) [y](https://caf\u00e9.com)"],
+ "chips": [],
+ "doc": {"version": 3, "title": "Note", "blocks": [
+  {"type": "paragraph", "children": [{"type": "text", "text": "x", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://caf%C3%A9.com"}, {"type": "text", "text": " ", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": null}, {"type": "text", "text": "y", "bold": false, "italic": false, "underline": false, "strike": false, "code": false, "link": "https://caf\u00e9.com"}]}
+ ]}
+}
+]

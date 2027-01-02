@@ -14,7 +14,7 @@ El formato es un contrato entre capy y carpinote: los dos leen y escriben exacta
 
 - **Bloques:** `paragraph`, `heading` (`level` 1–6), `bullet`, `numbered` y `check` (con `indent` 0–4; `check` lleva `checked`), `quote`, `codeblock`, `table` (`rows[r][c]` con runs) y `divider`.
 - **Runs:** `{ type: "text", text, bold, italic, underline, strike, code, link, linkChip? }` o el chip `{ type: "chip", id, archivePath, assetName, caption, width, height, sizeBytes, media? }`.
-- **Al abrir** se usa `doc.json`; si falta, se parsea `note.md`.
+- **Al abrir** se usa `doc.json`; si falta, se parsea `note.md`. El editor y el core lo convierten igual ([architecture.md D55](architecture.md#6-decisiones)): `[Video: pie](assets/…)` y `[Audio: pie](assets/…)` vuelven a ser el adjunto si la nota lo tiene, y `\|` en una tabla es una barra del texto.
 - **Al guardar** se descartan las entradas zip desconocidas y los adjuntos no referenciados, igual que capy; el empaquetado escribe solo `note.md`, `doc.json`, `meta.json`, `history.bundle` y los adjuntos usados por el documento (y sus archivos asociados). Esta regla aplica también a una nota abierta por un lector viejo: si una versión no entiende una entrada desconocida o un `assets/*` que ningún chip referencia, no lo conserva al reempaquetar (hay un test de lector viejo en `crates/carpinote-core`).
 - **Compresión:** zip + deflate. Se descartó zstd ([architecture.md D7](architecture.md#6-decisiones)).
 

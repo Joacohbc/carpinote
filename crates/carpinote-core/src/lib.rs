@@ -8,9 +8,11 @@
 
 pub mod archive;
 pub mod history;
+pub mod markdown;
 
 pub use archive::*;
 pub use history::{validate_history_entry, HistoryEntry, TreeShape};
+pub use markdown::doc_json_from_markdown;
 
 #[cfg(test)]
 mod tests;

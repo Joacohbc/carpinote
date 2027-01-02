@@ -1,4 +1,5 @@
-// `note.md`: blocks to Markdown and back (.docs/format.md).
+// `note.md`: blocks to Markdown and back (.docs/format.md). `carpinote-core` turns Markdown into the
+// same blocks for hosts without the editor: a change in the parser goes to `markdown.rs` too.
 import { computeOrderedAssets } from "@/document/assetPlan.ts";
 import { isTextBlock, listImageChips, makeBlockId } from "@/document/blocks.ts";
 import { MEDIA_WORD } from "@/document/formatLimits.ts";
@@ -113,7 +114,12 @@ export function parseInlineMarkdownToRuns(mdLine: Name, assetLookup: AssetLookup
     if (src[i] === "[") {
       const m = /^\[((?:\\[\[\]]|[^\]])+)\]\(([^)]+)\)/.exec(src.slice(i));
       if (m) {
-        pushPlain(m[1].replace(/\\([\[\]])/g, "$1"), { ...EMPTY_MARKS, link: m[2].trim() });
+        const label = m[1].replace(/\\([\[\]])/g, "$1");
+        const media = /^(?:Video|Audio): ([\s\S]*)$/.exec(label);
+        // By its exact address: a link to a page may end like a file of the note.
+        const meta = media && assetLookup?.get(m[2].trim().replace(/^\.\//, ""));
+        if (meta) runs.push(makeImageChip(meta, media[1].trim()));
+        else pushPlain(label, { ...EMPTY_MARKS, link: m[2].trim() });
         i += m[0].length;
         continue;
       }
@@ -223,8 +229,9 @@ export function parseMarkdownToBlocks(markdown: Name, assetLookup?: AssetLookup 
 
     if (trimmed.startsWith("|") && i + 1 < lines.length && /^\|\s*[-:|\s]+\|$/.test(lines[i + 1].trim())) {
       const rows: Run[][][] = [];
+      // `\|` is a bar of the text, as `escapeTableCell` writes it.
       const parsePipeRow = (rowStr: string) =>
-        rowStr.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => inline(c.trim()));
+        rowStr.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map(c => inline(c.replace(/\\\|/g, "|").trim()));
       rows.push(parsePipeRow(line));
       i += 2;
       while (i < lines.length && lines[i].trim().startsWith("|")) {
